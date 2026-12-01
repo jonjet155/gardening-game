@@ -1,0 +1,1200 @@
+/* render.js — everything the player sees, drawn flat on one 1280×720 canvas:
+   the hillside campaign map, the four hero beds, the season calendar, the seed
+   and harvest inventories, the weather strip, pest alerts, telemetry, the tool
+   bar and the result, shop and layout panels. */
+(function (root) {
+  'use strict';
+
+  var C = root.SG.config;
+  var P = C.palette;
+  var crops = root.SG.crops;
+  var beds = root.SG.beds;
+  var weather = root.SG.weather;
+  var campaign = root.SG.campaign;
+  var SANS = '"DejaVu Sans", Verdana, Tahoma, sans-serif';
+  var SERIF = 'Georgia, "DejaVu Serif", serif';
+
+  var L = {
+    hud: 52,
+    map: { x: 8, y: 56, w: 224, h: 584 },
+    garden: { x: 240, y: 56, w: 648, h: 584 },
+    right: { x: 896, y: 56, w: 376 },
+    toolbar: { x: 0, y: 646, w: 1280, h: 68 }
+  };
+
+  function rr(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+    else {
+      var rad = Math.min(r, w / 2, h / 2);
+      ctx.moveTo(x + rad, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rad);
+      ctx.arcTo(x + w, y + h, x, y + h, rad);
+      ctx.arcTo(x, y + h, x, y, rad);
+      ctx.arcTo(x, y, x + w, y, rad);
+      ctx.closePath();
+    }
+  }
+
+  function card(ctx, x, y, w, h, fill, stroke) {
+    ctx.save();
+    ctx.shadowColor = P.shadow;
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
+    rr(ctx, x, y, w, h, 10);
+    ctx.fillStyle = fill || P.paper;
+    ctx.fill();
+    ctx.restore();
+    if (stroke) {
+      rr(ctx, x, y, w, h, 10);
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+
+  function text(ctx, s, x, y, size, color, font, align, weight) {
+    ctx.font = (weight || '400') + ' ' + size + 'px ' + (font || SANS);
+    ctx.fillStyle = color || P.ink;
+    ctx.textAlign = align || 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(s, x, y);
+  }
+
+  function wrap(ctx, s, x, y, maxW, lineH, maxLines, size, color, weight) {
+    ctx.font = (weight || '400') + ' ' + size + 'px ' + SANS;
+    ctx.fillStyle = color || P.ink;
+    ctx.textAlign = 'left';
+    var words = s.split(' ');
+    var line = '';
+    var lines = [];
+    for (var i = 0; i < words.length; i++) {
+      var test = line ? line + ' ' + words[i] : words[i];
+      if (ctx.measureText(test).width > maxW && line) {
+        lines.push(line);
+        line = words[i];
+      } else line = test;
+    }
+    if (line) lines.push(line);
+    for (var l = 0; l < Math.min(lines.length, maxLines || 2); l++) {
+      ctx.fillText(lines[l], x, y + l * lineH);
+    }
+    return lines.length;
+  }
+
+  function bar(ctx, x, y, w, h, pct, color, track) {
+    rr(ctx, x, y, w, h, h / 2);
+    ctx.fillStyle = track || '#e3d6bd';
+    ctx.fill();
+    if (pct > 0) {
+      rr(ctx, x, y, Math.max(h, w * Math.max(0, Math.min(1, pct))), h, h / 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+  }
+
+  function star(ctx, cx, cy, r, filled, color) {
+    ctx.beginPath();
+    for (var i = 0; i < 10; i++) {
+      var rad = i % 2 === 0 ? r : r * 0.45;
+      var a = -Math.PI / 2 + (i / 10) * Math.PI * 2;
+      var x = cx + Math.cos(a) * rad;
+      var y = cy + Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    if (filled) { ctx.fillStyle = color || P.mustard; ctx.fill(); }
+    else { ctx.strokeStyle = '#c9b896'; ctx.lineWidth = 1.4; ctx.stroke(); }
+  }
+
+  function chip(ctx, x, y, w, h, fill, stroke) {
+    rr(ctx, x, y, w, h, h / 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+  }
+
+  // ---- small drawn objects ----
+
+  function iconTrowel(ctx, x, y, s, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-0.5);
+    ctx.fillStyle = '#8a6444';
+    ctx.fillRect(-s * 0.05, -s * 0.45, s * 0.1, s * 0.42);
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.17, -s * 0.02);
+    ctx.quadraticCurveTo(0, s * 0.5, s * 0.17, -s * 0.02);
+    ctx.closePath();
+    ctx.fillStyle = color || '#c9c2ad';
+    ctx.fill();
+    ctx.strokeStyle = P.inkSoft;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function iconCan(ctx, x, y, s, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = color || P.mustard;
+    rr(ctx, -s * 0.3, -s * 0.2, s * 0.44, s * 0.5, 5);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(s * 0.12, -s * 0.12);
+    ctx.lineTo(s * 0.45, -s * 0.38);
+    ctx.lineTo(s * 0.5, -s * 0.28);
+    ctx.lineTo(s * 0.16, s * 0.02);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = color || P.mustard;
+    ctx.lineWidth = s * 0.06;
+    ctx.beginPath();
+    ctx.arc(-s * 0.08, -s * 0.2, s * 0.18, Math.PI, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function iconBasket(ctx, x, y, s) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = '#8a6444';
+    ctx.lineWidth = s * 0.07;
+    ctx.beginPath();
+    ctx.arc(0, -s * 0.08, s * 0.24, Math.PI, 0);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.36, -s * 0.04);
+    ctx.lineTo(s * 0.36, -s * 0.04);
+    ctx.lineTo(s * 0.26, s * 0.38);
+    ctx.lineTo(-s * 0.26, s * 0.38);
+    ctx.closePath();
+    ctx.fillStyle = '#c2955e';
+    ctx.fill();
+    ctx.strokeStyle = '#8a6444';
+    ctx.lineWidth = 1.2;
+    for (var i = -1; i <= 1; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * s * 0.14, 0);
+      ctx.lineTo(i * s * 0.1, s * 0.34);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function iconCompost(ctx, x, y, s) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = '#7a5a3a';
+    rr(ctx, -s * 0.32, -s * 0.22, s * 0.64, s * 0.6, 3);
+    ctx.fill();
+    ctx.fillStyle = '#4a3222';
+    rr(ctx, -s * 0.36, -s * 0.3, s * 0.72, s * 0.12, 3);
+    ctx.fill();
+    ctx.fillStyle = '#5e8c4a';
+    for (var i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(-s * 0.18 + i * s * 0.18, -s * 0.3, s * 0.07, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawToolIcon(ctx, id, x, y, s) {
+    if (id === 'trowel') iconTrowel(ctx, x, y, s, '#d7d0bb');
+    else if (id === 'can') iconCan(ctx, x, y, s, P.mustard);
+    else if (id === 'seeds') crops.drawSeedPacket(ctx, crops.get('radish'), x - s * 0.32, y - s * 0.4, s * 0.64, s * 0.8, false);
+    else if (id === 'basket') iconBasket(ctx, x, y - s * 0.05, s);
+    else if (id === 'compost') iconCompost(ctx, x, y, s);
+  }
+
+  function bucketOfTicks(ctx, x, y, w, h, pct) {
+    rr(ctx, x, y, w, h, 2);
+    ctx.fillStyle = '#e3d6bd';
+    ctx.fill();
+    rr(ctx, x, y, w * Math.max(0, Math.min(1, pct)), h, 2);
+    ctx.fillStyle = P.leaf;
+    ctx.fill();
+  }
+
+  // ---- background ----
+
+  function drawHills(ctx, x, y, w, h, season) {
+    var s = C.seasons[season];
+    var g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, s.sky);
+    g.addColorStop(1, '#f1e8d4');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+    ctx.beginPath();
+    ctx.moveTo(x, y + h * 0.62);
+    ctx.quadraticCurveTo(x + w * 0.3, y + h * 0.46, x + w * 0.58, y + h * 0.6);
+    ctx.quadraticCurveTo(x + w * 0.82, y + h * 0.7, x + w, y + h * 0.55);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.closePath();
+    ctx.fillStyle = s.hill;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x, y + h * 0.78);
+    ctx.quadraticCurveTo(x + w * 0.4, y + h * 0.66, x + w, y + h * 0.82);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.closePath();
+    ctx.fillStyle = '#b7cc9c';
+    ctx.globalAlpha = 0.55;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // ---- HUD ----
+
+  function hudChip(ctx, x, y, w, label, value, accent) {
+    chip(ctx, x, y, w, 34, P.paper, '#d9c9ab');
+    ctx.beginPath();
+    ctx.arc(x + 17, y + 17, 10, 0, Math.PI * 2);
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.2;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    text(ctx, label, x + 33, y + 13, 7.5, P.inkSoft, SANS, 'left', '700');
+    text(ctx, value, x + 33, y + 27, 12, P.ink, SANS, 'left', '700');
+  }
+
+  function drawHUD(ctx, state) {
+    ctx.fillStyle = '#fbf4e3';
+    ctx.fillRect(0, 0, 1280, 52);
+    ctx.fillStyle = '#e6d7b9';
+    ctx.fillRect(0, 50, 1280, 2);
+
+    ctx.save();
+    ctx.translate(16, 27);
+    ctx.beginPath();
+    ctx.ellipse(0, 6, 13, 6, -0.4, 0, Math.PI * 2);
+    ctx.fillStyle = P.leaf;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(7, -2, 10, 5, -0.9, 0, Math.PI * 2);
+    ctx.fillStyle = P.leafDark;
+    ctx.fill();
+    ctx.restore();
+    text(ctx, 'SUNGROVE', 38, 30, 21, P.ink, SERIF, 'left', '700');
+    text(ctx, 'HILLSIDE COMMUNITY GARDEN', 40, 44, 6.4, P.inkSoft, SANS, 'left', '700');
+
+    hudChip(ctx, 248, 9, 122, 'COINS', state.coins + ' c', P.mustard);
+    var season = C.seasons[state.season];
+    hudChip(ctx, 378, 9, 158, season.name.toUpperCase() + ' · CALENDAR', 'Day ' + state.day + ' of 28', P.leaf);
+    hudChip(ctx, 544, 9, 104, 'STARS', state.stars + ' / 42', P.mustard);
+    hudChip(ctx, 656, 9, 138, 'WATER TANK', Math.round(state.tank) + ' / ' + state.tankMax + ' L', P.water);
+    hudChip(ctx, 802, 9, 122, 'HARVEST', state.harvestKg.toFixed(1) + ' kg', P.rust);
+    hudChip(ctx, 932, 9, 120, 'WILTED', state.wilted + ' beds', state.wilted ? P.rust : P.leaf);
+
+    // today's weather, at the far right of the HUD
+    var today = state.weather[0];
+    chip(ctx, 1068, 9, 196, 34, P.creamDeep, '#d9c9ab');
+    weather.iconPath(ctx, today.icon, 1085, 26, 22, P.mustard);
+    text(ctx, today.label.toUpperCase(), 1102, 18, 7.5, P.inkSoft, SANS, 'left', '700');
+    text(ctx, today.high + '° / ' + today.low + '°', 1102, 33, 12, P.ink, SANS, 'left', '700');
+    text(ctx, 'evap ' + today.evap + '%', 1186, 24, 8, P.inkSoft, SANS, 'left', '400');
+    text(ctx, 'grow ×' + today.growth.toFixed(2), 1186, 35, 8, P.inkSoft, SANS, 'left', '400');
+  }
+
+  // ---- campaign map ----
+
+  function drawMap(ctx, state) {
+    var m = L.map;
+    card(ctx, m.x, m.y, m.w, m.h, '#f2e8d5', '#d9c9ab');
+    text(ctx, 'CAMPAIGN MAP', m.x + 12, m.y + 20, 11, P.ink, SANS, 'left', '700');
+    text(ctx, '14 JOBS · 4 SEASONS', m.x + 12, m.y + 31, 7, P.inkSoft, SANS, 'left', '700');
+
+    var top = m.y + 38;
+    var bandH = 134;
+    var cols = [m.x + 11, m.x + 115];
+    var cardW = 98, cardH = 50;
+    for (var s = 0; s < 4; s++) {
+      var by = top + s * bandH;
+      var season = C.seasons[s];
+      if (s === state.season) {
+        rr(ctx, m.x + 8, by - 3, m.w - 16, bandH - 4, 8);
+        ctx.fillStyle = 'rgba(224, 169, 59, 0.12)';
+        ctx.fill();
+      }
+      ctx.fillStyle = season.accent;
+      rr(ctx, m.x + 12, by + 2, 4, 13, 2);
+      ctx.fill();
+      text(ctx, season.name.toUpperCase(), m.x + 21, by + 13, 8.5, P.ink, SANS, 'left', '700');
+      text(ctx, season.month, m.x + 78, by + 13, 7, P.inkSoft, SANS, 'left', '400');
+      text(ctx, s === state.season ? 'NOW' : (state.jobs[s * 4] && state.jobs[s * 4].done ? 'DONE' : 'LATER'), m.x + m.w - 12, by + 13, 6.5, s === state.season ? P.rust : P.inkSoft, SANS, 'right', '700');
+
+      for (var j = 0; j < 4; j++) {
+        var idx = s * 4 + j;
+        if (idx >= C.jobs.length) break;
+        var job = C.jobs[idx];
+        var js = state.jobs[idx];
+        var cx = cols[j % 2];
+        var cy = by + 20 + Math.floor(j / 2) * (cardH + 4);
+        var active = idx === campaign.currentIndex(state) && !js.done;
+        var unlocked = campaign.isUnlocked(state, idx);
+        ctx.save();
+        if (!unlocked) ctx.globalAlpha = 0.45;
+        rr(ctx, cx, cy, cardW, cardH, 7);
+        ctx.fillStyle = js.done ? '#e9efdc' : active ? '#fff6df' : '#fbf5e8';
+        ctx.fill();
+        ctx.strokeStyle = active ? P.mustard : js.done ? '#a9bf8c' : '#d6c4a4';
+        ctx.lineWidth = active ? 2.4 : 1;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx + 12, cy + 13, 8, 0, Math.PI * 2);
+        ctx.fillStyle = js.done ? P.leaf : active ? P.mustard : '#d9c9ab';
+        ctx.fill();
+        text(ctx, String(idx + 1), cx + 12, cy + 16, 8, js.done ? '#fff' : P.ink, SANS, 'center', '700');
+        wrap(ctx, job.name, cx + 23, cy + 12, cardW - 28, 9, 2, 7.5, P.ink, '700');
+        if (js.done) {
+          for (var st = 0; st < 3; st++) star(ctx, cx + 12 + st * 10, cy + 37, 4.2, st < js.stars, P.mustard);
+          text(ctx, js.best + 'pts', cx + cardW - 6, cy + 39, 6.5, P.inkSoft, SANS, 'right', '700');
+        } else if (active) {
+          text(ctx, 'IN PROGRESS', cx + 8, cy + 40, 6.2, P.rust, SANS, 'left', '700');
+        } else if (unlocked) {
+          text(ctx, 'READY', cx + 8, cy + 40, 6.2, P.leafDark, SANS, 'left', '700');
+        } else {
+          text(ctx, 'LOCKED', cx + 8, cy + 40, 6.2, P.inkSoft, SANS, 'left', '700');
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  // ---- garden and beds ----
+
+  function drawGardenGround(ctx, state) {
+    var g = L.garden;
+    drawHills(ctx, g.x, g.y, g.w, g.h, state.season);
+    // fence along the top of the plot
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = '#8a6444';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(g.x + 10, g.y + 92);
+    ctx.lineTo(g.x + g.w - 10, g.y + 92);
+    ctx.stroke();
+    for (var i = 0; i < 16; i++) {
+      var fx = g.x + 18 + i * 40;
+      ctx.beginPath();
+      ctx.moveTo(fx, g.y + 84);
+      ctx.lineTo(fx, g.y + 100);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // shed, tree and water butt in the far background
+    ctx.save();
+    ctx.translate(g.x + 570, g.y + 78);
+    ctx.fillStyle = '#b98d5e';
+    ctx.fillRect(-26, -20, 52, 34);
+    ctx.beginPath();
+    ctx.moveTo(-32, -20); ctx.lineTo(0, -42); ctx.lineTo(32, -20); ctx.closePath();
+    ctx.fillStyle = P.rust; ctx.fill();
+    ctx.fillStyle = '#6b4a32';
+    ctx.fillRect(-7, -4, 14, 18);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(g.x + 46, g.y + 88);
+    ctx.fillStyle = '#8a6444';
+    ctx.fillRect(-3, -26, 6, 26);
+    ctx.beginPath(); ctx.arc(0, -40, 22, 0, Math.PI * 2); ctx.fillStyle = P.leafDark; ctx.fill();
+    ctx.beginPath(); ctx.arc(-12, -32, 14, 0, Math.PI * 2); ctx.fillStyle = P.leaf; ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(g.x + 606, g.y + 60);
+    ctx.fillStyle = '#5c9db3';
+    ctx.beginPath(); ctx.ellipse(0, 0, 12, 16, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3f2c1f';
+    ctx.fillRect(-12, -18, 24, 4);
+    ctx.restore();
+  }
+
+  function stagePill(ctx, x, y, label, fill, w) {
+    var width = w || 62;
+    chip(ctx, x - width, y - 11, width, 17, fill, null);
+    text(ctx, label, x - width / 2, y + 1, 7, '#fff', SANS, 'center', '700');
+  }
+
+  function drawBed(ctx, state, bed, x, y, w, h) {
+    var drows = beds.readout(state, bed);
+    var active = state.ui.hoverBed === bed.index;
+    var pouring = state.pour && state.pour.bed === bed.index;
+    var cropDef = bed.crop ? crops.get(bed.crop) : null;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(51,38,28,0.18)';
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 3;
+    rr(ctx, x, y, w, h, 12);
+    ctx.fillStyle = '#fdf7e9';
+    ctx.fill();
+    ctx.restore();
+
+    rr(ctx, x, y, w, h, 12);
+    ctx.strokeStyle = beds.ripe(bed) ? P.mustard : active ? P.leaf : '#d8c6a6';
+    ctx.lineWidth = active || beds.ripe(bed) ? 2.4 : 1.4;
+    ctx.stroke();
+
+    text(ctx, bed.name, x + 12, y + 19, 10, P.ink, SANS, 'left', '700');
+    var stage = bed.crop ? crops.stageName(bed.growth / 100) : 'Empty';
+    var pillColor = !bed.crop ? '#b9a98c' : beds.ripe(bed) ? P.mustard : stage === 'Flowering' ? P.plum : P.leaf;
+    stagePill(ctx, x + w - 10, y + 18, stage.toUpperCase(), pillColor, 58);
+
+    // the bed itself: timber frame, dark soil, three plants
+    var fx = x + 12, fy = y + 30, fw = w - 24, fh = 124;
+    rr(ctx, fx, fy, fw, fh, 6);
+    ctx.fillStyle = '#8a6444';
+    ctx.fill();
+    rr(ctx, fx + 6, fy + 6, fw - 12, fh - 12, 3);
+    ctx.fillStyle = '#5b3d29';
+    ctx.fill();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(fx + 6, fy + 6, fw - 12, fh - 12);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    ctx.lineWidth = 2;
+    for (var r = 0; r < 4; r++) {
+      ctx.beginPath();
+      ctx.moveTo(fx + 10, fy + 22 + r * 22);
+      ctx.lineTo(fx + fw - 10, fy + 18 + r * 22);
+      ctx.stroke();
+    }
+    if (bed.crop) {
+      var size = 98;
+      var baseY = fy + fh - 12;
+      var prog = bed.growth / 100;
+      crops.drawCrop(ctx, bed.crop, fx + fw * 0.26, baseY, size, prog, { sway: 0 });
+      crops.drawCrop(ctx, bed.crop, fx + fw * 0.5, baseY + 4, size * 1.08, prog, { sway: 0 });
+      crops.drawCrop(ctx, bed.crop, fx + fw * 0.745, baseY, size, prog, { sway: 0 });
+      if (bed.pest) {
+        ctx.fillStyle = '#b5422c';
+        for (var p = 0; p < 5; p++) {
+          ctx.beginPath();
+          ctx.arc(fx + 30 + p * 18 + (p % 2) * 6, fy + 18 + (p % 3) * 7, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      if (bed.wilted) {
+        ctx.fillStyle = 'rgba(120, 110, 90, 0.35)';
+        ctx.fillRect(fx + 6, fy + 6, fw - 12, fh - 12);
+      }
+      if (beds.ripe(bed)) {
+        ctx.fillStyle = 'rgba(242, 193, 78, 0.16)';
+        ctx.fillRect(fx + 6, fy + 6, fw - 12, fh - 12);
+      }
+    } else {
+      text(ctx, 'bare soil · ready for a packet', fx + fw / 2, fy + fh / 2 + 4, 9, '#c9b79a', SANS, 'center', '400');
+      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+      ctx.setLineDash([4, 5]);
+      rr(ctx, fx + fw / 2 - 30, fy + fh / 2 - 22, 60, 34, 4);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+    if (pouring) drawPour(ctx, state, fx + fw * 0.5, fy + 26);
+
+    if (bed.pest) {
+      chip(ctx, x + w - 62, y + 32, 52, 16, '#b5422c', null);
+      text(ctx, 'APHIDS', x + w - 36, y + 43, 6.5, '#fff', SANS, 'center', '700');
+    }
+
+    // three meters
+    var meterY = y + 164;
+    var meterDefs = [
+      { label: 'WATER', v: bed.water, c: P.water },
+      { label: 'SOIL', v: bed.soil, c: P.soilLight },
+      { label: 'NUTRIENT', v: bed.nutrient, c: P.leaf }
+    ];
+    for (var i = 0; i < 3; i++) {
+      var mx = x + 12 + i * 98;
+      var md = meterDefs[i];
+      text(ctx, md.label, mx, meterY, 6.5, P.inkSoft, SANS, 'left', '700');
+      text(ctx, Math.round(md.v) + '%', mx + 84, meterY, 7, P.ink, SANS, 'right', '700');
+      bar(ctx, mx, meterY + 4, 88, 6, md.v / 100, md.c);
+    }
+
+    // growth line
+    var gy = y + 192;
+    if (bed.crop) {
+      text(ctx, Math.round(bed.growth) + '%', x + 12, gy + 13, 20, P.ink, SERIF, 'left', '700');
+      text(ctx, 'GROWTH', x + 76, gy + 4, 6.5, P.inkSoft, SANS, 'left', '700');
+      text(ctx, drows.stage.toUpperCase(), x + 76, gy + 13, 8, cropDef.color, SANS, 'left', '700');
+      text(ctx, drows.days + (drows.days === 1 ? ' day' : ' days'), x + w - 76, gy + 4, 9, P.ink, SANS, 'right', '700');
+      text(ctx, 'TO HARVEST', x + w - 76, gy + 13, 6.2, P.inkSoft, SANS, 'right', '700');
+      text(ctx, drows.yield.toFixed(1) + ' kg', x + w - 12, gy + 9, 12, P.leafDark, SANS, 'right', '700');
+      text(ctx, 'FORECAST', x + w - 12, gy + 18, 6.2, P.inkSoft, SANS, 'right', '700');
+      bar(ctx, x + 12, gy + 20, w - 24, 4, bed.growth / 100, cropDef.color);
+    } else {
+      text(ctx, 'No crop', x + 12, gy + 12, 12, P.inkSoft, SANS, 'left', '700');
+      text(ctx, 'Pick a packet, then this bed.', x + 12, gy + 24, 7.5, P.inkSoft, SANS, 'left', '400');
+    }
+
+    // one fix suggestion per bed
+    rr(ctx, x + 8, y + h - 28, w - 16, 22, 5);
+    ctx.fillStyle = bed.pest || bed.water < 32 || bed.nutrient < 34 ? '#f7e2c2' : '#eef1de';
+    ctx.fill();
+    var sug = drows.suggestion;
+    if (sug.length > 48) sug = sug.slice(0, 47) + '…';
+    text(ctx, '→ ' + sug, x + 17, y + h - 13, 8, P.ink, SANS, 'left', '700');
+  }
+
+  function drawPour(ctx, state, x, y) {
+    var t = state.anim.t || 0;
+    ctx.save();
+    // gloved hand + copper can, held over the bed
+    ctx.translate(x + 46, y + 6);
+    ctx.rotate(-0.1);
+    ctx.fillStyle = '#c9a97c';
+    rr(ctx, 2, -38, 44, 16, 8);
+    ctx.fill();
+    ctx.fillStyle = '#8a6444';
+    rr(ctx, 40, -40, 8, 20, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#a98159';
+    ctx.lineWidth = 1.3;
+    for (var fg = 0; fg < 3; fg++) {
+      ctx.beginPath();
+      ctx.moveTo(10 + fg * 9, -35);
+      ctx.lineTo(15 + fg * 9, -25);
+      ctx.stroke();
+    }
+    ctx.fillStyle = P.mustard;
+    rr(ctx, -26, -30, 44, 30, 6);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-26, -22);
+    ctx.lineTo(-58, -40);
+    ctx.lineTo(-62, -31);
+    ctx.lineTo(-30, -10);
+    ctx.closePath();
+    ctx.fillStyle = P.mustard;
+    ctx.fill();
+    ctx.strokeStyle = '#b5821f';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-30, -30);
+    ctx.quadraticCurveTo(-10, -48, 8, -30);
+    ctx.stroke();
+    ctx.strokeStyle = P.water;
+    ctx.lineWidth = 2;
+    for (var i = 0; i < 3; i++) {
+      var dx = -58 + i * 5;
+      var dropY = -28 + ((t * 40 + i * 9) % 34);
+      ctx.beginPath();
+      ctx.moveTo(dx, dropY);
+      ctx.lineTo(dx - 2, dropY + 7);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(dx - 2, dropY + 9, 1.6, 0, Math.PI * 2);
+      ctx.fillStyle = P.waterLight;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawGarden(ctx, state) {
+    var g = L.garden;
+    drawGardenGround(ctx, state);
+
+    var idx = campaign.currentIndex(state);
+    var job = C.jobs[idx];
+    var prog = campaign.progressOf(state, job);
+    if (!state.result) {
+      rr(ctx, g.x + 6, g.y + 4, g.w - 12, 38, 8);
+      ctx.fillStyle = 'rgba(253, 247, 233, 0.94)';
+      ctx.fill();
+      text(ctx, 'JOB ' + (idx + 1) + ' · ' + C.seasons[job.season].name.toUpperCase(), g.x + 16, g.y + 16, 6.5, P.rust, SANS, 'left', '700');
+      text(ctx, job.name, g.x + 16, g.y + 32, 14, P.ink, SERIF, 'left', '700');
+      text(ctx, job.blurb, g.x + 150, g.y + 32, 8, P.inkSoft, SANS, 'left', '400');
+      var barX = g.x + g.w - 220, barY = g.y + 16;
+      text(ctx, prog.text, barX, barY + 2, 8, P.ink, SANS, 'left', '700');
+      bar(ctx, barX, barY + 6, 200, 8, prog.pct, P.mustard);
+      text(ctx, Math.round(prog.pct * 100) + '% complete', barX + 200, barY + 2, 7, P.inkSoft, SANS, 'right', '400');
+    }
+
+    var bw = 316, bh = 260;
+    var positions = [
+      { x: g.x + 4, y: g.y + 48 },
+      { x: g.x + 4 + bw + 8, y: g.y + 48 },
+      { x: g.x + 4, y: g.y + 48 + bh + 8 },
+      { x: g.x + 4 + bw + 8, y: g.y + 48 + bh + 8 }
+    ];
+    state.beds.forEach(function (bed, i) {
+      drawBed(ctx, state, bed, positions[i].x, positions[i].y, bw, bh);
+    });
+    state.bedRects = positions.map(function (p) { return { x: p.x, y: p.y, w: bw, h: bh }; });
+  }
+
+  // ---- right column ----
+
+  function drawCalendar(ctx, state) {
+    var x = L.right.x, y = L.right.y, w = L.right.w, h = 182;
+    card(ctx, x, y, w, h, P.paper, '#d9c9ab');
+    var season = C.seasons[state.season];
+    text(ctx, season.name.toUpperCase() + ' · ' + season.month.toUpperCase(), x + 14, y + 22, 12, P.ink, SANS, 'left', '700');
+    text(ctx, season.note, x + 14, y + 35, 8, P.inkSoft, SANS, 'left', '400');
+    text(ctx, 'DAY ' + state.day + '/28', x + w - 14, y + 21, 10, P.rust, SANS, 'right', '700');
+    text(ctx, 'season calendar', x + w - 14, y + 33, 7, P.inkSoft, SANS, 'right', '400');
+
+    var days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    var gx = x + 14, gy = y + 50;
+    var cw = (w - 28) / 7;
+    for (var d = 0; d < 7; d++) text(ctx, days[d], gx + cw * d + cw / 2, gy + 8, 7, P.inkSoft, SANS, 'center', '700');
+    for (var i = 0; i < 28; i++) {
+      var col = i % 7, row = Math.floor(i / 7);
+      var cx = gx + cw * col + cw / 2;
+      var cy = gy + 24 + row * 24;
+      var dayNo = i + 1;
+      if (dayNo === state.day) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+        ctx.fillStyle = P.mustard;
+        ctx.fill();
+        text(ctx, String(dayNo), cx, cy + 3.5, 9, '#fff', SANS, 'center', '700');
+      } else {
+        text(ctx, String(dayNo), cx, cy + 3.5, 8.5, dayNo < state.day ? '#a5967e' : P.ink, SANS, 'center', dayNo < state.day ? '400' : '700');
+      }
+    }
+    text(ctx, 'TODAY · ' + C.seasons[state.season].name + ' ' + state.day, x + 14, y + h - 10, 7.5, P.inkSoft, SANS, 'left', '700');
+    text(ctx, (28 - state.day) + ' days to season end', x + w - 14, y + h - 10, 7.5, P.inkSoft, SANS, 'right', '400');
+  }
+
+  function drawSeeds(ctx, state) {
+    var x = L.right.x, y = L.right.y + 190, w = L.right.w, h = 108;
+    card(ctx, x, y, w, h, P.paper, '#d9c9ab');
+    text(ctx, 'SEED INVENTORY', x + 14, y + 18, 10, P.ink, SANS, 'left', '700');
+    // seed order button
+    rr(ctx, x + w - 104, y + 7, 90, 16, 8);
+    ctx.fillStyle = state.ui.hoverZone === 'seed-order' ? P.mustard : '#f0e3c6';
+    ctx.fill();
+    text(ctx, 'ORDER +5 · 6c', x + w - 59, y + 18, 7.2, P.ink, SANS, 'center', '700');
+    state.zones = state.zones || {};
+    state.zones['seed-order'] = { x: x + w - 104, y: y + 7, w: 90, h: 16 };
+
+    var list = campaign.stockedCrops(state).slice(0, 4);
+    for (var i = 0; i < list.length; i++) {
+      var def = list[i];
+      var px = x + 14 + i * 88;
+      var py = y + 28;
+      var selected = state.selectedSeed === def.id;
+      crops.drawSeedPacket(ctx, def, px, py, 76, 68, selected);
+      var count = state.seeds[def.id] || 0;
+      ctx.beginPath();
+      ctx.arc(px + 68, py + 8, 10, 0, Math.PI * 2);
+      ctx.fillStyle = count > 0 ? P.soilDark : '#b5422c';
+      ctx.fill();
+      text(ctx, String(count), px + 68, py + 11, 8, '#fff', SANS, 'center', '700');
+      state.zones['seed-' + def.id] = { x: px, y: py, w: 76, h: 68 };
+    }
+  }
+
+  function drawHarvest(ctx, state) {
+    var x = L.right.x, y = L.right.y + 306, w = L.right.w, h = 82;
+    card(ctx, x, y, w, h, P.paper, '#d9c9ab');
+    iconBasket(ctx, x + 24, y + 34, 28);
+    text(ctx, 'HARVEST INVENTORY', x + 46, y + 20, 10, P.ink, SANS, 'left', '700');
+    text(ctx, state.harvestKg.toFixed(1) + ' kg in the store', x + 46, y + 31, 7, P.inkSoft, SANS, 'left', '400');
+    var ids = Object.keys(state.harvested);
+    if (!ids.length) {
+      text(ctx, 'Nothing lifted yet — pick a ripe bed with the basket.', x + 14, y + 60, 8, P.inkSoft, SANS, 'left', '400');
+      return;
+    }
+    ids = ids.slice(0, 5);
+    for (var i = 0; i < ids.length; i++) {
+      var def = crops.get(ids[i]);
+      var cx = x + 14 + i * 72;
+      rr(ctx, cx, y + 42, 66, 32, 6);
+      ctx.fillStyle = '#f1e6cd';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx + 15, y + 58, 8, 0, Math.PI * 2);
+      ctx.fillStyle = def.color;
+      ctx.fill();
+      text(ctx, def.name.split(' ')[0], cx + 27, y + 54, 6.6, P.ink, SANS, 'left', '700');
+      text(ctx, state.harvested[ids[i]] + ' kg', cx + 27, y + 66, 8, P.ink, SANS, 'left', '700');
+    }
+  }
+
+  function drawWeather(ctx, state) {
+    var x = L.right.x, y = L.right.y + 396, w = L.right.w, h = 90;
+    card(ctx, x, y, w, h, P.paper, '#d9c9ab');
+    text(ctx, 'WEATHER · 3 DAYS', x + 14, y + 18, 10, P.ink, SANS, 'left', '700');
+    text(ctx, 'rain fills the tank', x + w - 14, y + 18, 7, P.inkSoft, SANS, 'right', '400');
+    for (var i = 0; i < 3; i++) {
+      var d = state.weather[i];
+      var cx = x + 12 + i * 120;
+      rr(ctx, cx, y + 26, 112, 56, 7);
+      ctx.fillStyle = i === 0 ? '#f6e9c8' : '#f7f1e3';
+      ctx.fill();
+      if (i === 0) {
+        ctx.strokeStyle = P.mustard;
+        ctx.lineWidth = 2;
+        rr(ctx, cx, y + 26, 112, 56, 7);
+        ctx.stroke();
+      }
+      weather.iconPath(ctx, d.icon, cx + 22, y + 46, 26, i === 0 ? P.mustard : P.inkSoft);
+      text(ctx, i === 0 ? 'TODAY' : i === 1 ? 'TOMORROW' : 'NEXT', cx + 42, y + 38, 6, P.inkSoft, SANS, 'left', '700');
+      text(ctx, d.label, cx + 42, y + 49, 9, P.ink, SANS, 'left', '700');
+      text(ctx, d.high + '°/' + d.low + '°', cx + 42, y + 63, 8, P.inkSoft, SANS, 'left', '400');
+      text(ctx, d.rain ? '+rain' : 'evap ' + d.evap, cx + 102, y + 75, 6.2, P.water, SANS, 'right', '700');
+    }
+  }
+
+  function drawPest(ctx, state) {
+    var x = L.right.x, y = L.right.y + 494, w = L.right.w, h = 52;
+    var infested = state.beds.filter(function (b) { return b.pest; });
+    card(ctx, x, y, w, h, infested.length ? '#f9e2cf' : '#edf2e2', infested.length ? '#d9a273' : '#c2d3b0');
+    ctx.beginPath();
+    ctx.arc(x + 22, y + 24, 12, 0, Math.PI * 2);
+    ctx.fillStyle = infested.length ? P.rust : P.leaf;
+    ctx.fill();
+    if (infested.length) {
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(x + 22, y + 24, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      for (var i = 0; i < 3; i++) {
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x + 18 + i * 4, y + 18);
+        ctx.lineTo(x + 15 + i * 4, y + 14);
+        ctx.stroke();
+      }
+    } else {
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(x + 16, y + 24);
+      ctx.lineTo(x + 20, y + 29);
+      ctx.lineTo(x + 28, y + 18);
+      ctx.stroke();
+    }
+    if (infested.length) {
+      text(ctx, 'PEST ALERT · ' + infested[0].name.split(' · ')[0], x + 42, y + 20, 9, P.rust, SANS, 'left', '700');
+      text(ctx, 'Aphids under the leaves — spray before the morning.', x + 42, y + 32, 7.2, P.ink, SANS, 'left', '400');
+      rr(ctx, x + w - 66, y + 14, 56, 24, 12);
+      ctx.fillStyle = P.rust;
+      ctx.fill();
+      text(ctx, 'SPRAY 3c', x + w - 38, y + 30, 7.5, '#fff', SANS, 'center', '700');
+      state.zones = state.zones || {};
+      state.zones.spray = { x: x + w - 66, y: y + 14, w: 56, h: 24 };
+    } else {
+      text(ctx, 'NO PESTS TODAY', x + 42, y + 22, 9, P.leafDark, SANS, 'left', '700');
+      text(ctx, 'Scarecrow on watch · ' + (beds.has(state, 'scarecrow') ? 'pests half as likely' : 'build one in the shop'), x + 42, y + 35, 7.2, P.inkSoft, SANS, 'left', '400');
+    }
+  }
+
+  function drawTelemetry(ctx, state) {
+    var x = L.right.x, y = L.right.y + 554, w = L.right.w, h = 30;
+    rr(ctx, x, y, w, h, 6);
+    ctx.fillStyle = '#3f2c1f';
+    ctx.fill();
+    var parts = [
+      'DAY ' + state.day + '/28',
+      'TANK ' + Math.round(state.tank) + '/' + state.tankMax + ' L',
+      'COMPOST ' + Math.round(state.compost) + ' kg',
+      'WATER USED ' + Math.round(state.waterUsed) + ' L',
+      'WILTED ' + state.wilted
+    ];
+    text(ctx, parts.join('   ·   '), x + 12, y + 19, 7.4, '#f3e6c8', SANS, 'left', '700');
+  }
+
+  // ---- toolbar ----
+
+  function drawToolbar(ctx, state) {
+    var t = L.toolbar;
+    ctx.fillStyle = '#3a291c';
+    ctx.fillRect(0, t.y, t.w, t.h);
+    ctx.fillStyle = '#5b412c';
+    ctx.fillRect(0, t.y, t.w, 2);
+    for (var i = 0; i < C.tools.length; i++) {
+      var tool = C.tools[i];
+      var x = 8 + i * 144;
+      var y = t.y + 8;
+      var active = state.tool === tool.id;
+      rr(ctx, x, y, 136, 52, 8);
+      ctx.fillStyle = active ? P.mustard : '#4b3524';
+      ctx.fill();
+      if (active) {
+        ctx.strokeStyle = '#f6d27b';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      drawToolIcon(ctx, tool.id, x + 28, y + 26, 34);
+      text(ctx, tool.name, x + 50, y + 21, 9.5, active ? P.ink : '#f6eedd', SANS, 'left', '700');
+      text(ctx, tool.price, x + 50, y + 33, 7.2, active ? '#5b412c' : '#c9b79a', SANS, 'left', '400');
+      text(ctx, tool.hint, x + 50, y + 44, 6.6, active ? '#5b412c' : '#9f8b72', SANS, 'left', '400');
+      rr(ctx, x + 112, y + 5, 18, 14, 4);
+      ctx.fillStyle = active ? 'rgba(51,38,28,0.18)' : 'rgba(255,255,255,0.1)';
+      ctx.fill();
+      text(ctx, tool.key, x + 121, y + 15, 7.5, active ? P.ink : '#e8dcc4', SANS, 'center', '700');
+    }
+
+    // end day
+    var ex = 736, ey = t.y + 8;
+    rr(ctx, ex, ey, 158, 52, 8);
+    ctx.fillStyle = P.leaf;
+    ctx.fill();
+    text(ctx, 'END THE DAY', ex + 78, ey + 22, 12, '#fff', SANS, 'center', '700');
+    text(ctx, 'grow, drain, weather  [Enter]', ex + 78, ey + 38, 6.8, '#dfeccf', SANS, 'center', '400');
+
+    var buttons = [
+      { id: 'shop', label: 'SHOP', key: 'S', x: 904, w: 82 },
+      { id: 'layouts', label: 'LAYOUTS', key: 'L', x: 994, w: 96 },
+      { id: 'growth', label: 'GROWTH', key: 'G', x: 1098, w: 92 }
+    ];
+    for (var b = 0; b < buttons.length; b++) {
+      var bt = buttons[b];
+      rr(ctx, bt.x, ey, bt.w, 52, 8);
+      ctx.fillStyle = state.ui.hoverZone === bt.id ? '#6b4a32' : '#4b3524';
+      ctx.fill();
+      ctx.strokeStyle = '#6f5439';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      text(ctx, bt.label, bt.x + bt.w / 2, ey + 24, 9, '#f6eedd', SANS, 'center', '700');
+      text(ctx, '[' + bt.key + ']', bt.x + bt.w / 2, ey + 38, 7, '#c9b79a', SANS, 'center', '400');
+    }
+    text(ctx, 'Pick a tool, then a bed.', 1200, ey + 22, 7.2, '#c9b79a', SANS, 'left', '400');
+    text(ctx, '1–5 tools · mouse', 1200, ey + 34, 6.8, '#8f7a63', SANS, 'left', '400');
+  }
+
+  // ---- cursor ----
+
+  function drawCursor(ctx, state) {
+    var m = state.mouse || { x: 640, y: 360 };
+    if (state.pour) return; // the can already sits over the bed
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    if (state.tool === 'can') iconCan(ctx, 6, 4, 30, P.mustard);
+    else if (state.tool === 'trowel') iconTrowel(ctx, 4, 2, 26, '#d7d0bb');
+    else if (state.tool === 'seeds') crops.drawSeedPacket(ctx, crops.get(state.selectedSeed || 'radish'), -12, -18, 26, 32, false);
+    else if (state.tool === 'basket') iconBasket(ctx, 0, 0, 26);
+    else if (state.tool === 'compost') iconCompost(ctx, 0, 0, 26);
+    ctx.restore();
+  }
+
+  // ---- overlays ----
+
+  function dim(ctx) {
+    ctx.fillStyle = 'rgba(38, 27, 18, 0.55)';
+    ctx.fillRect(0, 0, 1280, 720);
+  }
+
+  function drawResult(ctx, state) {
+    var r = state.result;
+    if (!r) return;
+    dim(ctx);
+    var x = 248, y = 84, w = 784, h = 552;
+    card(ctx, x, y, w, h, P.paper, '#c9a86f');
+    // header
+    rr(ctx, x, y, w, 78, 10);
+    ctx.fillStyle = P.leaf;
+    ctx.fill();
+    text(ctx, 'JOB COMPLETE', x + 24, y + 26, 9, '#dfeccf', SANS, 'left', '700');
+    text(ctx, r.job.name, x + 24, y + 54, 26, '#fff', SERIF, 'left', '700');
+    text(ctx, 'Season ' + (r.season + 1) + ' · day ' + r.day + ' · +' + r.reward + ' coins', x + 24, y + 70, 8.5, '#e8f1da', SANS, 'left', '700');
+    for (var s = 0; s < 3; s++) star(ctx, x + w - 140 + s * 38, y + 40, 15, s < r.stars, '#ffd76a');
+
+    // score breakdown
+    text(ctx, 'SCORE BREAKDOWN', x + 24, y + 104, 9, P.inkSoft, SANS, 'left', '700');
+    text(ctx, 'kept on the campaign map', x + 300, y + 104, 7, P.inkSoft, SANS, 'left', '400');
+    var rows = r.breakdown.rows;
+    for (var i = 0; i < rows.length; i++) {
+      var ry = y + 118 + i * 38;
+      rr(ctx, x + 24, ry, 430, 32, 5);
+      ctx.fillStyle = i % 2 ? '#f7f0df' : '#f2e9d4';
+      ctx.fill();
+      text(ctx, rows[i].label, x + 36, ry + 20, 10, P.ink, SANS, 'left', '700');
+      text(ctx, rows[i].note, x + 230, ry + 20, 8, P.inkSoft, SANS, 'left', '400');
+      text(ctx, '+' + rows[i].value, x + 440, ry + 21, 13, P.leafDark, SANS, 'right', '700');
+    }
+    rr(ctx, x + 24, y + 278, 430, 40, 6);
+    ctx.fillStyle = '#f3e2b8';
+    ctx.fill();
+    text(ctx, 'TOTAL', x + 36, y + 303, 11, P.ink, SANS, 'left', '700');
+    text(ctx, r.breakdown.total + ' pts', x + 442, y + 305, 20, P.ink, SERIF, 'right', '700');
+
+    // next job unlocked
+    rr(ctx, x + 24, y + 330, 430, 62, 7);
+    ctx.fillStyle = '#edf2e2';
+    ctx.fill();
+    ctx.strokeStyle = '#b9cf9e';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    text(ctx, r.next ? 'NEXT JOB UNLOCKED' : 'THE SEASONS ARE YOURS', x + 36, y + 348, 7.5, P.leafDark, SANS, 'left', '700');
+    text(ctx, r.next ? r.next.name : 'Seed Swap complete', x + 36, y + 366, 13, P.ink, SERIF, 'left', '700');
+    text(ctx, r.next ? 'Season ' + (r.next.season + 1) + ' · ' + C.seasons[r.next.season].name + ' · ' + r.next.unit : 'All 14 jobs cleared.', x + 36, y + 381, 7.5, P.inkSoft, SANS, 'left', '400');
+
+    // try history
+    text(ctx, 'RECENT TRIES', x + 24, y + 418, 8, P.inkSoft, SANS, 'left', '700');
+    var hist = state.tries.slice(0, 3);
+    if (!hist.length) hist = [{ job: r.job.name, stars: r.stars, score: r.breakdown.total, day: r.day, season: r.season }];
+    for (var t = 0; t < hist.length; t++) {
+      var hy = y + 428 + t * 26;
+      text(ctx, hist[t].job, x + 24, hy + 11, 8, P.ink, SANS, 'left', '700');
+      text(ctx, 'S' + (hist[t].season + 1) + ' d' + hist[t].day, x + 208, hy + 11, 7, P.inkSoft, SANS, 'left', '400');
+      text(ctx, '★'.repeat(hist[t].stars) + '☆'.repeat(3 - hist[t].stars), x + 268, hy + 11, 8, P.mustard, SANS, 'left', '400');
+      text(ctx, hist[t].score + ' pts', x + 350, hy + 11, 8, P.ink, SANS, 'right', '700');
+      ctx.fillStyle = '#e7dcc4';
+      ctx.fillRect(x + 24, hy + 19, 430, 1);
+    }
+
+    // replay inset
+    drawReplay(ctx, x + w - 326, y + 104, 302, 210, state, r);
+
+    // continue
+    rr(ctx, x + w - 326, y + h - 196, 302, 38, 8);
+    ctx.fillStyle = P.mustard;
+    ctx.fill();
+    text(ctx, 'CONTINUE  [Enter]', x + w - 175, y + h - 172, 11, P.ink, SANS, 'center', '700');
+    text(ctx, 'more jobs wait on the map', x + w - 175, y + h - 166 + 18, 7, P.inkSoft, SANS, 'center', '400');
+    state.zones = state.zones || {};
+    state.zones['result-continue'] = { x: x + w - 326, y: y + h - 196, w: 302, h: 38 };
+  }
+
+  function drawReplay(ctx, x, y, w, h, state, result) {
+    var r = result || { replay: { crop: 'pumpkin', kg: 9.8 } };
+    rr(ctx, x, y, w, h, 8);
+    ctx.fillStyle = '#2a1d13';
+    ctx.fill();
+    ctx.strokeStyle = '#8a6444';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    text(ctx, 'HARVEST REPLAY ×0.5', x + 12, y + 18, 8, '#f3e6c8', SANS, 'left', '700');
+    // a small frame of the bed at the moment the crop came free
+    rr(ctx, x + 12, y + 26, w - 24, h - 66, 5);
+    ctx.fillStyle = '#c9dab4';
+    ctx.fill();
+    ctx.save();
+    ctx.beginPath();
+    rr(ctx, x + 12, y + 26, w - 24, h - 66, 5);
+    ctx.clip();
+    ctx.fillStyle = '#b7cc9c';
+    ctx.fillRect(x + 12, y + 26, w - 24, 50);
+    ctx.fillStyle = '#6b4a32';
+    ctx.fillRect(x + 12, y + h - 96, w - 24, 34);
+    var pc = r.replay.crop || 'pumpkin';
+    crops.drawCrop(ctx, pc, x + w / 2, y + h - 62, 94, 1, { sway: 0 });
+    ctx.fillStyle = '#c9a97c';
+    rr(ctx, x + w / 2 - 78, y + h - 96, 48, 16, 8);
+    ctx.fill();
+    rr(ctx, x + w / 2 + 30, y + h - 96, 48, 16, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#8a6444';
+    ctx.lineWidth = 2;
+    for (var hh = 0; hh < 3; hh++) {
+      ctx.beginPath();
+      ctx.moveTo(x + w / 2 - 70 + hh * 10, y + h - 94);
+      ctx.lineTo(x + w / 2 - 66 + hh * 10, y + h - 84);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + w / 2 + 36 + hh * 10, y + h - 94);
+      ctx.lineTo(x + w / 2 + 40 + hh * 10, y + h - 84);
+      ctx.stroke();
+    }
+    text(ctx, 'the giant comes free', x + 18, y + 46, 7.5, '#3e6634', SANS, 'left', '700');
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(42,29,19,0.6)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 12, y + 26, w - 24, h - 66);
+    // scrubber
+    var sx = x + 14, sw = w - 46, sy = y + h - 30;
+    ctx.fillStyle = '#5b412c';
+    ctx.fillRect(sx, sy, sw, 3);
+    ctx.fillStyle = P.mustard;
+    ctx.fillRect(sx, sy, sw * 0.62, 3);
+    ctx.beginPath();
+    ctx.arc(sx + sw * 0.62, sy + 1.5, 5, 0, Math.PI * 2);
+    ctx.fillStyle = P.mustard;
+    ctx.fill();
+    text(ctx, '0:00', sx, sy + 14, 6.5, '#c9b79a', SANS, 'left', '400');
+    text(ctx, '0:03', sx + sw, sy + 14, 6.5, '#c9b79a', SANS, 'right', '400');
+    text(ctx, (r.replay.kg || 9.8).toFixed(1) + ' kg lifted', x + w - 14, y + 46, 7, '#3e6634', SANS, 'right', '700');
+  }
+
+  function drawShop(ctx, state) {
+    dim(ctx);
+    var x = 158, y = 82, w = 964, h = 556;
+    card(ctx, x, y, w, h, P.paper, '#c9a86f');
+    text(ctx, 'ALLOTMENT SHOP', x + 24, y + 36, 22, P.ink, SERIF, 'left', '700');
+    text(ctx, 'BUILD ONCE · EVERY UPGRADE STAYS', x + 24, y + 52, 8, P.inkSoft, SANS, 'left', '700');
+    text(ctx, state.coins + ' coins', x + w - 24, y + 36, 16, P.mustard, SANS, 'right', '700');
+    text(ctx, '[S] or click outside to close', x + w - 24, y + 52, 7, P.inkSoft, SANS, 'right', '400');
+
+    for (var i = 0; i < C.upgrades.length; i++) {
+      var up = C.upgrades[i];
+      var col = i % 2, row = Math.floor(i / 2);
+      var ux = x + 24 + col * 462, uy = y + 74 + row * 108;
+      var owned = state.upgrades.indexOf(up.id) >= 0;
+      rr(ctx, ux, uy, 446, 96, 8);
+      ctx.fillStyle = owned ? '#edf2e2' : '#f7f0df';
+      ctx.fill();
+      ctx.strokeStyle = owned ? '#b9cf9e' : '#dccbaa';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(ux + 30, uy + 30, 18, 0, Math.PI * 2);
+      ctx.fillStyle = owned ? P.leaf : '#e9dcc1';
+      ctx.fill();
+      text(ctx, owned ? '✓' : String(up.cost), ux + 30, uy + 35, owned ? 15 : 10, owned ? '#fff' : P.ink, SANS, 'center', '700');
+      text(ctx, up.name, ux + 58, uy + 28, 13, P.ink, SERIF, 'left', '700');
+      text(ctx, up.effect, ux + 58, uy + 44, 8, P.leafDark, SANS, 'left', '700');
+      wrap(ctx, up.blurb, ux + 58, uy + 60, 280, 12, 2, 8, P.inkSoft);
+      if (!owned) {
+        rr(ctx, ux + 352, uy + 30, 76, 34, 8);
+        ctx.fillStyle = state.coins >= up.cost ? P.mustard : '#d9c9ab';
+        ctx.fill();
+        text(ctx, 'BUY', ux + 390, uy + 52, 10, P.ink, SANS, 'center', '700');
+        state.zones = state.zones || {};
+        state.zones['buy-' + up.id] = { x: ux + 352, y: uy + 30, w: 76, h: 34 };
+      } else {
+        text(ctx, 'BUILT', ux + 390, uy + 52, 9, P.leaf, SANS, 'center', '700');
+      }
+    }
+  }
+
+  function drawLayouts(ctx, state) {
+    dim(ctx);
+    var x = 300, y = 138, w = 680, h = 444;
+    card(ctx, x, y, w, h, P.paper, '#c9a86f');
+    text(ctx, 'SAVED LAYOUTS', x + 24, y + 34, 20, P.ink, SERIF, 'left', '700');
+    text(ctx, 'LOAD A PLANNED BED SET INTO EMPTY BEDS', x + 24, y + 50, 8, P.inkSoft, SANS, 'left', '700');
+    text(ctx, '[L] to close', x + w - 24, y + 34, 7, P.inkSoft, SANS, 'right', '400');
+    for (var i = 0; i < C.layouts.length; i++) {
+      var lay = C.layouts[i];
+      var ly = y + 70 + i * 108;
+      rr(ctx, x + 24, ly, w - 48, 92, 8);
+      ctx.fillStyle = '#f7f0df';
+      ctx.fill();
+      ctx.strokeStyle = '#dccbaa';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      text(ctx, lay.name, x + 40, ly + 26, 14, P.ink, SERIF, 'left', '700');
+      text(ctx, i === 0 ? 'quick spring successions' : i === 1 ? 'the high-value bed plan' : 'flowers and herbs for the bees', x + 40, ly + 41, 7.5, P.inkSoft, SANS, 'left', '400');
+      for (var b = 0; b < 4; b++) {
+        var def = crops.get(lay.beds[b]);
+        var bx = x + 40 + b * 92;
+        rr(ctx, bx, ly + 48, 84, 34, 5);
+        ctx.fillStyle = '#efe4ca';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(bx + 14, ly + 65, 7, 0, Math.PI * 2);
+        ctx.fillStyle = def.color;
+        ctx.fill();
+        text(ctx, def.name, bx + 25, ly + 69, 7, P.ink, SANS, 'left', '700');
+      }
+      rr(ctx, x + w - 130, ly + 28, 90, 36, 8);
+      ctx.fillStyle = P.mustard;
+      ctx.fill();
+      text(ctx, 'LOAD', x + w - 85, ly + 51, 10, P.ink, SANS, 'center', '700');
+      state.zones = state.zones || {};
+      state.zones['layout-' + i] = { x: x + w - 130, y: ly + 28, w: 90, h: 36 };
+    }
+  }
+
+  function drawGrowthDiary(ctx, state) {
+    var g = L.garden;
+    dim(ctx);
+    var x = g.x + 10, y = 100, w = g.w - 20, h = 520;
+    card(ctx, x, y, w, h, P.paper, '#c9a86f');
+    var bed = state.beds[state.diaryBed] || state.beds[1];
+    var def = crops.get(bed.crop || 'tomato');
+    text(ctx, 'GROWTH DIARY · ' + def.name.toUpperCase(), x + 20, y + 30, 18, P.ink, SERIF, 'left', '700');
+    text(ctx, 'BED ' + (bed.index + 1) + ' · ' + Math.round(bed.growth) + '% · ' + crops.stageName(bed.growth / 100).toUpperCase(), x + 20, y + 46, 8, P.inkSoft, SANS, 'left', '700');
+    text(ctx, 'growth ×' + state.weather[0].growth.toFixed(2) + ' today', x + w - 20, y + 30, 8, P.inkSoft, SANS, 'right', '400');
+    text(ctx, '[G] to close', x + w - 20, y + 44, 7, P.inkSoft, SANS, 'right', '400');
+
+    var stages = [
+      { key: 'sprout', p: 0.12, day: 'Day 0–1' },
+      { key: 'growing', p: 0.45, day: 'Day 2–5' },
+      { key: 'flowering', p: 0.78, day: 'Day 6–8' },
+      { key: 'ripe', p: 1, day: 'Day 9+' }
+    ];
+    for (var i = 0; i < 4; i++) {
+      var sx = x + 22 + i * 150;
+      var sy = y + 74;
+      rr(ctx, sx, sy, 138, 300, 8);
+      ctx.fillStyle = i === crops.stageIndex(bed.growth / 100) ? '#fdf0cd' : '#f7f0df';
+      ctx.fill();
+      ctx.strokeStyle = i === crops.stageIndex(bed.growth / 100) ? P.mustard : '#e2d3b7';
+      ctx.lineWidth = i === crops.stageIndex(bed.growth / 100) ? 2.4 : 1.2;
+      ctx.stroke();
+      text(ctx, stages[i].key.toUpperCase(), sx + 12, sy + 20, 8, P.inkSoft, SANS, 'left', '700');
+      ctx.save();
+      ctx.beginPath();
+      rr(ctx, sx + 8, sy + 28, 122, 224, 5);
+      ctx.clip();
+      ctx.fillStyle = '#6b4a32';
+      ctx.fillRect(sx + 8, sy + 230, 122, 24);
+      crops.drawCrop(ctx, def.id, sx + 69, sy + 230, 120, stages[i].p, { sway: 0 });
+      ctx.restore();
+      text(ctx, stages[i].day, sx + 69, sy + 272, 9, P.ink, SANS, 'center', '700');
+      var stageDays = Math.round(def.days * [0.12, 0.45, 0.78, 1][i]);
+      text(ctx, stageDays + (stageDays === 1 ? ' day' : ' days'), sx + 69, sy + 286, 7.5, P.inkSoft, SANS, 'center', '400');
+    }
+    // timeline
+    var tx = x + 30, tw = w - 60, ty = y + 408;
+    bar(ctx, tx, ty, tw, 8, bed.growth / 100, P.leaf);
+    for (var m = 0; m < 4; m++) {
+      var mx = tx + tw * [0.12, 0.45, 0.78, 1][m];
+      ctx.beginPath();
+      ctx.arc(mx, ty + 4, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.strokeStyle = P.leaf;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      text(ctx, ['SPROUT', 'GROWING', 'FLOWERING', 'RIPE'][m], m === 0 ? tx : mx, ty + 24, 6.6, P.inkSoft, SANS, m === 0 ? 'left' : 'center', '700');
+    }
+    text(ctx, 'WATER ' + Math.round(bed.water) + '%', x + 30, y + 462, 10, P.water, SANS, 'left', '700');
+    text(ctx, 'SOIL ' + Math.round(bed.soil) + '%', x + 150, y + 462, 10, P.soilLight, SANS, 'left', '700');
+    text(ctx, 'NUTRIENT ' + Math.round(bed.nutrient) + '%', x + 260, y + 462, 10, P.leaf, SANS, 'left', '700');
+    text(ctx, 'FORECAST ' + crops.yieldForecast(bed, state.season, state.upgrades, state.weather[0].growth).toFixed(1) + ' kg', x + 430, y + 462, 10, P.leafDark, SANS, 'left', '700');
+    wrap(ctx, 'Each crop keeps its own clock: radish pays in four days, tomato in ten, pumpkin in fourteen. Water and soil decide how much of that you get.', x + 30, y + 486, w - 60, 11, 2, 8, P.inkSoft);
+  }
+
+  function drawToast(ctx, state) {
+    if (!state.toast || state.toast.age > 2.6) return;
+    var a = Math.min(1, state.toast.age * 4, (2.6 - state.toast.age) * 2);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, a);
+    ctx.font = '700 10px ' + SANS;
+    var tw = ctx.measureText(state.toast.text).width + 36;
+    var tx = 640 - tw / 2;
+    rr(ctx, tx, 621, tw, 19, 9);
+    ctx.fillStyle = '#3f2c1f';
+    ctx.fill();
+    text(ctx, state.toast.text, 640, 634, 8.6, '#f6eedd', SANS, 'center', '700');
+    ctx.restore();
+  }
+
+  function draw(ctx, state) {
+    ctx.clearRect(0, 0, 1280, 720);
+    state.zones = {};
+    drawHUD(ctx, state);
+    drawMap(ctx, state);
+    drawGarden(ctx, state);
+    drawCalendar(ctx, state);
+    drawSeeds(ctx, state);
+    drawHarvest(ctx, state);
+    drawWeather(ctx, state);
+    drawPest(ctx, state);
+    drawTelemetry(ctx, state);
+    drawToolbar(ctx, state);
+    drawToast(ctx, state);
+    if (state.screen === 'shop') drawShop(ctx, state);
+    else if (state.screen === 'layouts') drawLayouts(ctx, state);
+    else if (state.screen === 'growth') drawGrowthDiary(ctx, state);
+    else if (state.result) drawResult(ctx, state);
+    else drawCursor(ctx, state);
+  }
+
+  root.SG = root.SG || {};
+  root.SG.render = { draw: draw, palette: P, layout: L, star: star };
+})(window);

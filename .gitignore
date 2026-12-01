@@ -1,0 +1,4 @@
+briefs/
+out/
+node_modules/
+*.log
