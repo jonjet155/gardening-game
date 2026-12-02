@@ -7,7 +7,19 @@
 
   var C = root.SG.config;
   var game = root.SG.game;
+  var market = root.SG.market;
   var campaign = root.SG.campaign;
+
+  // Stage the market counter for a scene: the lane's regulars in their usual
+  // order, with the named orders already served and paid.
+  function stageMarket(state, served) {
+    state.market = market.create(state.season, state.day);
+    var list = state.market.customers;
+    var usual = ['mira', 'tomas', 'lia', 'rani', 'pip'];
+    list.sort(function (a, b) { return usual.indexOf(a.id) - usual.indexOf(b.id); });
+    for (var i = 0; i < served.length; i++) market.mark(state.market, served[i]);
+    return state.market;
+  }
 
   function setBed(state, i, cropId, growth, extra) {
     var bed = state.beds[i];
@@ -68,6 +80,7 @@
     setBed(state, 9, 'bean', 20, { water: 67, soil: 72, nutrient: 50 });
     setBed(state, 10, 'kale', 66, { water: 52, soil: 69, nutrient: 45 });
     setBed(state, 11, 'garlic', 96, { water: 44, soil: 80, nutrient: 61 });
+    stageMarket(state, ['mira']);
     state.carry = { water: 26, soil: 69 };
     state.tool = 'can';
     state.selectedSeed = 'lettuce';
@@ -103,6 +116,7 @@
     setBed(state, 9, 'pumpkin', 8, { water: 39, soil: 76, nutrient: 50 });
     setBed(state, 10, 'salad', 92, { water: 55, soil: 62, nutrient: 46 });
     setBed(state, 11, 'kale', 30, { water: 47, soil: 70, nutrient: 41 });
+    stageMarket(state, ['mira']);
     state.carry = { water: 24, soil: 67 };
     state.tool = 'can';
     state.selectedSeed = 'tomato';
@@ -140,6 +154,7 @@
     setBed(state, 9, 'pumpkin', 9, { water: 40, soil: 78, nutrient: 55 });
     setBed(state, 10, 'salad', 96, { water: 58, soil: 60, nutrient: 44 });
     setBed(state, 11, 'kale', 52, { water: 49, soil: 71, nutrient: 43 });
+    stageMarket(state, ['mira']);
     state.carry = { water: 22, soil: 68 };
     state.diaryBed = 2;
     state.screen = 'growth';
@@ -188,6 +203,7 @@
     setBed(state, 9, 'leek', 88, { water: 52, soil: 71, nutrient: 47 });
     setBed(state, 10, 'garlic', 12, { water: 61, soil: 73, nutrient: 43 });
     setBed(state, 11, 'kale', 100, { water: 49, soil: 69, nutrient: 50, total: 2.6 });
+    stageMarket(state, ['mira', 'tomas', 'lia', 'rani', 'pip']);
     state.carry = { water: 28, soil: 71 };
     state.fairs = {
       ribbons: 3,

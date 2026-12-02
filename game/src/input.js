@@ -89,6 +89,12 @@
       if (inside(zones.spray, p)) { actions.sprayFirstPest(); return; }
       if (inside(zones['result-continue'], p)) { actions.dismissResult(); return; }
 
+      var serveHit = null;
+      Object.keys(zones).forEach(function (key) {
+        if (key.indexOf('serve-') === 0 && inside(zones[key], p)) serveHit = key.slice(6);
+      });
+      if (serveHit) { actions.serveCustomer(serveHit); return; }
+
       var seedHit = null;
       Object.keys(zones).forEach(function (key) {
         if (key.indexOf('seed-') === 0 && inside(zones[key], p)) seedHit = key.slice(5);
@@ -101,7 +107,7 @@
       });
       if (bedHit >= 0) { actions.useToolOnBed(bedHit); return; }
 
-      if (p.x >= 8 && p.x <= 232 && p.y >= 56 && p.y <= 640) actions.inspectMap();
+      if (p.x >= 8 && p.x <= 232 && p.y >= 82 && p.y <= 640) actions.inspectMap();
     }
 
     function onKey(ev) {

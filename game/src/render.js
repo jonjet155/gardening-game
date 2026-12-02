@@ -1,8 +1,8 @@
 /* render.js — everything the player sees, drawn flat on one 1280×720 canvas:
-   the hillside campaign map, the twelve hero beds, the 112-day year with its
-   eight fairs, the season planner, the seed and harvest inventories, the
-   weather strip, carry-over telemetry, the tool bar and the result, shop and
-   layout panels. */
+   the loop banner under the HUD, the hillside campaign map, the twelve hero
+   beds, the 112-day year with its eight fairs, the market counter with today's
+   customers, the seed and harvest inventories, the weather strip, carry-over
+   telemetry, the tool bar and the result, shop and layout panels. */
 (function (root) {
   'use strict';
 
@@ -17,9 +17,10 @@
 
   var L = {
     hud: 52,
-    map: { x: 8, y: 56, w: 224, h: 584 },
-    garden: { x: 240, y: 56, w: 648, h: 584 },
-    right: { x: 896, y: 56, w: 376 },
+    banner: { x: 0, y: 52, w: 1280, h: 28 },
+    map: { x: 8, y: 82, w: 224, h: 558 },
+    garden: { x: 240, y: 82, w: 648, h: 558 },
+    right: { x: 896, y: 82, w: 376 },
     toolbar: { x: 0, y: 646, w: 1280, h: 68 },
     beds: { x: 244, y: 102, w: 155, h: 164, gapX: 6, gapY: 6, cols: 4 }
   };
@@ -286,13 +287,15 @@
     text(ctx, 'SUNGROVE', 38, 30, 21, P.ink, SERIF, 'left', '700');
     text(ctx, 'HILLSIDE COMMUNITY GARDEN', 40, 44, 6.4, P.inkSoft, SANS, 'left', '700');
 
-    hudChip(ctx, 248, 9, 122, 'COINS', state.coins + ' c', P.mustard);
+    var takings = state.market ? state.market.takings : 0;
+    hudChip(ctx, 248, 9, 108, 'COINS', state.coins + ' c', P.mustard);
+    hudChip(ctx, 360, 9, 96, 'TODAY', '+' + takings + ' c', P.leaf);
     var season = C.seasons[state.season];
-    hudChip(ctx, 378, 9, 158, season.name.toUpperCase() + ' · CALENDAR', 'Day ' + absDay(state) + ' / 112', P.leaf);
-    hudChip(ctx, 544, 9, 104, 'STARS', state.stars + ' / 42', P.mustard);
-    hudChip(ctx, 656, 9, 138, 'WATER TANK', Math.round(state.tank) + ' / ' + state.tankMax + ' L', P.water);
-    hudChip(ctx, 802, 9, 122, 'HARVEST', state.harvestKg.toFixed(1) + ' kg', P.rust);
-    hudChip(ctx, 932, 9, 120, 'WILTED', state.wilted + (state.wilted === 1 ? ' bed' : ' beds'), state.wilted ? P.rust : P.leaf);
+    hudChip(ctx, 464, 9, 150, season.name.toUpperCase() + ' · CALENDAR', 'Day ' + absDay(state) + ' / 112', P.leaf);
+    hudChip(ctx, 622, 9, 90, 'STARS', state.stars + ' / 42', P.mustard);
+    hudChip(ctx, 720, 9, 116, 'WATER TANK', Math.round(state.tank) + ' / ' + state.tankMax + ' L', P.water);
+    hudChip(ctx, 844, 9, 108, 'HARVEST', state.harvestKg.toFixed(1) + ' kg', P.rust);
+    hudChip(ctx, 960, 9, 100, 'WILTED', state.wilted + (state.wilted === 1 ? ' bed' : ' beds'), state.wilted ? P.rust : P.leaf);
 
     // today's weather, at the far right of the HUD
     var today = state.weather[0];
@@ -302,6 +305,53 @@
     text(ctx, today.high + '° / ' + today.low + '°', 1102, 33, 12, P.ink, SANS, 'left', '700');
     text(ctx, 'evap ' + today.evap + '%', 1186, 24, 8, P.inkSoft, SANS, 'left', '400');
     text(ctx, 'grow ×' + today.growth.toFixed(2), 1186, 35, 8, P.inkSoft, SANS, 'left', '400');
+  }
+
+  // ---- the loop banner ----
+
+  // The four beats of the game, written once across the top in one line: grow,
+  // harvest, serve at the market, earn coins. A pest alert keeps the right end.
+  function drawBanner(ctx, state) {
+    var b = L.banner;
+    ctx.fillStyle = '#33261c';
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.fillStyle = P.mustard;
+    ctx.fillRect(b.x, b.y, b.w, 2);
+
+    var words = ['GROW', 'HARVEST', 'SERVE AT THE MARKET', 'EARN COINS'];
+    var arrow = ' → ';
+    ctx.font = '700 17px ' + SANS;
+    var total = 0;
+    var widths = [];
+    for (var i = 0; i < words.length; i++) {
+      widths.push(ctx.measureText(words[i]).width);
+      total += widths[i];
+      if (i < words.length - 1) total += ctx.measureText(arrow).width;
+    }
+    var x = (b.w - total) / 2;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    for (var j = 0; j < words.length; j++) {
+      ctx.fillStyle = '#fdf3d8';
+      ctx.fillText(words[j], x, b.y + 20);
+      x += widths[j];
+      if (j < words.length - 1) {
+        ctx.fillStyle = P.mustard;
+        ctx.fillText(arrow, x, b.y + 20);
+        x += ctx.measureText(arrow).width;
+      }
+    }
+
+    var infested = state.beds.filter(function (bd) { return bd.pest; });
+    if (infested.length) {
+      rr(ctx, 1024, b.y + 6, 240, 16, 8);
+      ctx.fillStyle = P.rust;
+      ctx.fill();
+      var bedName = infested[0].name.split(' · ')[0];
+      textFit(ctx, 'APHIDS · ' + bedName.toUpperCase() + ' — SPRAY 3c', 1144, b.y + 17, 7, 228, '#fff', 'center', '700');
+      state.zones = state.zones || {};
+      state.zones.spray = { x: 1024, y: b.y + 6, w: 240, h: 16 };
+    }
   }
 
   // ---- campaign map ----
@@ -599,16 +649,14 @@
     var job = C.jobs[idx];
     var prog = campaign.progressOf(state, job);
     if (!state.result) {
-      rr(ctx, g.x + 6, g.y + 4, g.w - 12, 38, 8);
-      ctx.fillStyle = 'rgba(253, 247, 233, 0.94)';
+      // One slim strip carries the job now that the loop banner has the top: the
+      // bed grid keeps its exact size and position underneath.
+      rr(ctx, g.x + 4, g.y + 2, g.w - 8, 16, 5);
+      ctx.fillStyle = 'rgba(253, 247, 233, 0.92)';
       ctx.fill();
-      text(ctx, 'JOB ' + (idx + 1) + ' / 14 · ' + C.seasons[job.season].name.toUpperCase() + ' · DAY ' + absDay(state) + '/112', g.x + 16, g.y + 15, 6.4, P.rust, SANS, 'left', '700');
-      text(ctx, job.name, g.x + 16, g.y + 32, 14, P.ink, SERIF, 'left', '700');
-      textFit(ctx, job.blurb, g.x + 150, g.y + 32, 8, 250, P.inkSoft, 'left', '400');
-      var barX = g.x + g.w - 220, barY = g.y + 15;
-      text(ctx, prog.text, barX, barY + 2, 8, P.ink, SANS, 'left', '700');
-      bar(ctx, barX, barY + 6, 200, 8, prog.pct, P.mustard);
-      text(ctx, Math.round(prog.pct * 100) + '% complete', barX + 200, barY + 2, 7, P.inkSoft, SANS, 'right', '400');
+      textFit(ctx, 'JOB ' + (idx + 1) + '/14 · ' + C.seasons[job.season].name.toUpperCase() + ' · ' + job.name.toUpperCase(), g.x + 11, g.y + 13, 7.4, 240, P.rust, 'left', '700');
+      bar(ctx, g.x + g.w - 172, g.y + 6, 96, 6, prog.pct, P.mustard);
+      textFit(ctx, prog.text + ' · ' + Math.round(prog.pct * 100) + '%', g.x + g.w - 12, g.y + 13, 7, 150, P.ink, 'right', '700');
     }
 
     var bg = L.beds;
@@ -722,53 +770,82 @@
     text(ctx, 'NEXT FAIR · ' + fair.name + ' d' + campaign.fairAbsDay(fair), x + w - 14, y + h - 9, 6.8, P.inkSoft, SANS, 'right', '400');
   }
 
-  function drawPlanner(ctx, state) {
-    var x = L.right.x, y = L.right.y + 178, w = L.right.w, h = 110;
-    card(ctx, x, y, w, h, P.paper, '#d9c9ab');
-    text(ctx, 'SEASON PLANNER · ' + C.seasons[state.season].name.toUpperCase(), x + 14, y + 17, 10, P.ink, SANS, 'left', '700');
-    text(ctx, 'SOW NOW', x + w - 14, y + 17, 7, P.inkSoft, SANS, 'right', '700');
-
-    var sow = C.crops.filter(function (c) { return c.seasons.indexOf(state.season) >= 0; }).slice(0, 3);
-    for (var i = 0; i < sow.length; i++) {
-      var def = sow[i];
-      var cx = x + 14 + i * 118;
-      rr(ctx, cx, y + 23, 112, 38, 6);
-      ctx.fillStyle = state.selectedSeed === def.id ? '#fdf0cd' : '#f7f0df';
-      ctx.fill();
-      ctx.strokeStyle = state.selectedSeed === def.id ? P.mustard : '#e2d3b7';
-      ctx.lineWidth = 1.1;
-      ctx.stroke();
-      crops.drawSeedPacket(ctx, def, cx + 5, y + 27, 20, 29, false, false);
-      textFit(ctx, def.name, cx + 31, y + 37, 7.4, 76, P.ink, 'left', '700');
-      text(ctx, def.days + ' d · ' + def.kg + ' kg', cx + 31, y + 48, 6.2, P.inkSoft, SANS, 'left', '400');
-      text(ctx, 'seeds ' + (state.seeds[def.id] || 0), cx + 31, y + 57, 6, P.leafDark, SANS, 'left', '700');
-    }
-
+  // The planner, boiled down to one line under the year: what to sow now and
+  // what the season is paying for.
+  function drawPlannerLine(ctx, state) {
+    var x = L.right.x, y = L.right.y + 175, w = L.right.w, h = 20;
     var job = C.jobs[campaign.currentIndex(state)];
-    rr(ctx, x + 12, y + 66, w - 24, 19, 5);
-    ctx.fillStyle = '#f3e2b8';
-    ctx.fill();
-    textFit(ctx, 'SEASON REWARD · ' + job.name + ' — ' + job.goal.amount + ' ' + job.unit + ' · +' + job.reward + ' c', x + 20, y + 79, 6.6, w - 40, P.ink, 'left', '700');
-
-    var infested = state.beds.filter(function (b) { return b.pest; });
-    rr(ctx, x + 12, y + 89, w - 24, 16, 5);
-    ctx.fillStyle = infested.length ? '#f9e2cf' : '#edf2e2';
-    ctx.fill();
-    if (infested.length) {
-      text(ctx, 'PEST ALERT · ' + infested[0].name.split(' · ')[0] + ' — aphids under the leaves', x + 20, y + 101, 6.8, P.rust, SANS, 'left', '700');
-      rr(ctx, x + w - 76, y + 91, 58, 13, 6);
-      ctx.fillStyle = P.rust;
-      ctx.fill();
-      text(ctx, 'SPRAY 3c', x + w - 47, y + 101, 6.4, '#fff', SANS, 'center', '700');
-      state.zones = state.zones || {};
-      state.zones.spray = { x: x + w - 76, y: y + 91, w: 58, h: 13 };
-    } else {
-      text(ctx, 'NO PESTS TODAY · scarecrow ' + (beds.has(state, 'scarecrow') ? 'on watch' : 'not built'), x + 20, y + 101, 6.8, P.leafDark, SANS, 'left', '700');
+    var inSeason = C.crops.filter(function (c) { return c.seasons.indexOf(state.season) >= 0; });
+    var sow = null;
+    if (job.goal.crop) sow = crops.get(job.goal.crop);
+    if (!sow || sow.seasons.indexOf(state.season) < 0) {
+      sow = crops.get(state.selectedSeed);
+      if (!sow || sow.seasons.indexOf(state.season) < 0) sow = inSeason[0];
     }
+    rr(ctx, x, y, w, h, 6);
+    ctx.fillStyle = '#f3e6c6';
+    ctx.fill();
+    ctx.strokeStyle = '#e2d3b7';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    textFit(ctx, 'PLANNER: Sow ' + sow.name + ' · Season reward ' + job.name + ' +' + job.reward + ' c', x + 10, y + 13, 7.2, w - 20, P.ink, 'left', '700');
+  }
+
+  // ---- the market counter ----
+
+  // Today's customers, their orders and the coins each one pays. One served
+  // order shows its takings; the rest wait for the basket to hold their kilos.
+  function drawMarket(ctx, state) {
+    var x = L.right.x, y = L.right.y + 198, w = L.right.w, h = 166;
+    var m = state.market || { customers: [], served: 0, takings: 0, bestseller: null };
+    card(ctx, x, y, w, h, P.paper, '#d9c9ab');
+    text(ctx, "MARKET — TODAY'S CUSTOMERS", x + 12, y + 17, 9.2, P.ink, SANS, 'left', '700');
+    rr(ctx, x + w - 112, y + 5, 100, 16, 8);
+    ctx.fillStyle = '#f7e3b4';
+    ctx.fill();
+    text(ctx, 'TAKINGS +' + m.takings + ' c', x + w - 62, y + 16, 7, P.ink, SANS, 'center', '700');
+
+    var rows = m.customers.slice(0, 3);
+    for (var i = 0; i < rows.length; i++) {
+      var c = rows[i];
+      var ry = y + 22 + i * 42;
+      var served = c.status === 'served';
+      rr(ctx, x + 10, ry, w - 20, 38, 7);
+      ctx.fillStyle = served ? '#e9f0da' : '#f7f0df';
+      ctx.fill();
+      ctx.strokeStyle = served ? '#a9bf8c' : '#e2d3b7';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(x + 28, ry + 19, 10, 0, Math.PI * 2);
+      ctx.fillStyle = crops.get(c.crop).color;
+      ctx.fill();
+      text(ctx, c.name.charAt(0), x + 28, ry + 22, 8.6, '#fff', SANS, 'center', '700');
+
+      textFit(ctx, c.name, x + 43, ry + 14, 8, 132, P.ink, 'left', '700');
+      textFit(ctx, c.kg + ' kg ' + c.cropName + ' · pays ' + c.price + ' c', x + 43, ry + 27, 7, 145, P.inkSoft, 'left', '400');
+
+      if (served) {
+        rr(ctx, x + w - 86, ry + 9, 74, 20, 6);
+        ctx.fillStyle = '#3e6634';
+        ctx.fill();
+        text(ctx, 'SERVED +' + c.paid + ' c', x + w - 49, ry + 23, 6.2, '#fff', SANS, 'center', '700');
+      } else {
+        rr(ctx, x + w - 86, ry + 9, 74, 20, 6);
+        ctx.fillStyle = state.ui.hoverZone === 'serve-' + c.id ? '#d09a2c' : P.mustard;
+        ctx.fill();
+        text(ctx, 'SERVE', x + w - 49, ry + 23, 7.6, P.ink, SANS, 'center', '700');
+        state.zones['serve-' + c.id] = { x: x + w - 86, y: ry + 9, w: 74, h: 20 };
+      }
+    }
+
+    var waiting = m.customers.length - m.served;
+    text(ctx, m.served + ' served · ' + waiting + ' waiting · ' + rows.length + ' of ' + m.customers.length + ' orders on the stall', x + 12, y + 159, 6.4, P.inkSoft, SANS, 'left', '700');
   }
 
   function drawSeeds(ctx, state) {
-    var x = L.right.x, y = L.right.y + 294, w = L.right.w, h = 100;
+    var x = L.right.x, y = L.right.y + 367, w = L.right.w, h = 94;
     card(ctx, x, y, w, h, P.paper, '#d9c9ab');
     text(ctx, 'SEED INVENTORY', x + 14, y + 17, 10, P.ink, SANS, 'left', '700');
     text(ctx, '24 KINDS · 5 SHOWN', x + w - 14, y + 17, 6.6, P.inkSoft, SANS, 'right', '700');
@@ -783,84 +860,94 @@
     for (var i = 0; i < list.length; i++) {
       var def = list[i];
       var px = x + 12 + i * 70;
-      var py = y + 22;
+      var py = y + 21;
       var selected = state.selectedSeed === def.id;
-      crops.drawSeedPacket(ctx, def, px, py, 64, 56, selected);
+      crops.drawSeedPacket(ctx, def, px, py, 64, 54, selected);
       var count = state.seeds[def.id] || 0;
       ctx.beginPath();
       ctx.arc(px + 56, py + 8, 9, 0, Math.PI * 2);
       ctx.fillStyle = count > 0 ? P.soilDark : '#b5422c';
       ctx.fill();
       text(ctx, String(count), px + 56, py + 11, 7.4, '#fff', SANS, 'center', '700');
-      state.zones['seed-' + def.id] = { x: px, y: py, w: 64, h: 56 };
+      state.zones['seed-' + def.id] = { x: px, y: py, w: 64, h: 54 };
     }
-    text(ctx, 'the catalogue holds 24 crops in 4 seasons', x + 14, y + 94, 6.4, P.inkSoft, SANS, 'left', '400');
-    rr(ctx, x + w - 100, y + 84, 88, 14, 7);
+    text(ctx, '24 crops in 4 seasons', x + 12, y + 86, 6.2, P.inkSoft, SANS, 'left', '400');
+    rr(ctx, x + w - 100, y + 74, 88, 14, 7);
     ctx.fillStyle = state.ui.hoverZone === 'seed-order' ? P.mustard : '#f0e3c6';
     ctx.fill();
-    text(ctx, 'ORDER +5 · 6c', x + w - 56, y + 94, 6.4, P.ink, SANS, 'center', '700');
-    state.zones['seed-order'] = { x: x + w - 100, y: y + 84, w: 88, h: 14 };
+    text(ctx, 'ORDER +5 · 6c', x + w - 56, y + 84, 6.4, P.ink, SANS, 'center', '700');
+    state.zones['seed-order'] = { x: x + w - 100, y: y + 74, w: 88, h: 14 };
   }
 
   function drawHarvest(ctx, state) {
-    var x = L.right.x, y = L.right.y + 400, w = L.right.w, h = 84;
+    var x = L.right.x, y = L.right.y + 464, w = L.right.w, h = 62;
     card(ctx, x, y, w, h, P.paper, '#d9c9ab');
-    iconBasket(ctx, x + 22, y + 26, 26);
-    text(ctx, 'HARVEST INVENTORY', x + 44, y + 19, 10, P.ink, SANS, 'left', '700');
-    text(ctx, state.harvestKg.toFixed(1) + ' kg in the store', x + 44, y + 30, 6.8, P.inkSoft, SANS, 'left', '400');
+    iconBasket(ctx, x + 19, y + 17, 20);
+    text(ctx, 'HARVEST INVENTORY', x + 36, y + 14, 8.8, P.ink, SANS, 'left', '700');
     var ids = Object.keys(state.harvested);
+    var worth = 0;
+    for (var k = 0; k < ids.length; k++) worth += root.SG.market.coinValue(ids[k], state.harvested[ids[k]]);
+    text(ctx, state.harvestKg.toFixed(1) + ' kg · ' + worth + ' c at the stall', x + w - 12, y + 14, 6.6, P.inkSoft, SANS, 'right', '400');
     if (!ids.length) {
-      text(ctx, 'Nothing lifted yet — pick a ripe bed with the basket.', x + 14, y + 58, 7.2, P.inkSoft, SANS, 'left', '400');
+      text(ctx, 'Nothing lifted yet — pick a ripe bed with the basket.', x + 12, y + 40, 7.2, P.inkSoft, SANS, 'left', '400');
       return;
     }
     ids = ids.slice(0, 5);
     for (var i = 0; i < ids.length; i++) {
       var def = crops.get(ids[i]);
       var cx = x + 12 + i * 70;
-      rr(ctx, cx, y + 38, 64, 38, 6);
+      rr(ctx, cx, y + 20, 64, 36, 6);
       ctx.fillStyle = '#f1e6cd';
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(cx + 12, y + 50, 7.5, 0, Math.PI * 2);
+      ctx.arc(cx + 10, y + 31, 4.6, 0, Math.PI * 2);
       ctx.fillStyle = def.color;
       ctx.fill();
       var shortName = def.name.indexOf(' ') > 0 ? def.name.split(' ').pop() : def.name;
-      textFit(ctx, shortName, cx + 23, y + 50, 6.2, 38, P.ink, 'left', '700');
-      text(ctx, state.harvested[ids[i]] + ' kg', cx + 23, y + 61, 7, P.ink, SANS, 'left', '700');
-      text(ctx, def.price + 'c', cx + 58, y + 72, 5.6, P.inkSoft, SANS, 'right', '400');
+      textFit(ctx, shortName, cx + 18, y + 33, 6, 30, P.ink, 'left', '700');
+      text(ctx, state.harvested[ids[i]] + ' kg', cx + 58, y + 33, 6.4, P.ink, SANS, 'right', '700');
+      text(ctx, '→ ' + root.SG.market.coinValue(ids[i], state.harvested[ids[i]]) + ' c', cx + 58, y + 48, 7.4, P.mustard, SANS, 'right', '700');
     }
   }
 
-  function drawWeather(ctx, state) {
-    var x = L.right.x, y = L.right.y + 490, w = L.right.w, h = 56;
-    card(ctx, x, y, w, h, P.paper, '#d9c9ab');
-    text(ctx, 'WEATHER · 3 DAYS', x + 14, y + 15, 8.4, P.ink, SANS, 'left', '700');
-    text(ctx, 'rain fills the tank', x + w - 14, y + 15, 6.2, P.inkSoft, SANS, 'right', '400');
+  // The three-day forecast sits under the beds, where the beds end and the
+  // toolbar begins, so the right column keeps its room for the market.
+  function drawWeatherStrip(ctx, state) {
+    var g = L.garden;
+    var x = g.x + 4, y = g.y + g.h - 32, w = g.w - 8, h = 30;
+    rr(ctx, x, y, w, h, 6);
+    ctx.fillStyle = '#fbf4e3';
+    ctx.fill();
+    ctx.strokeStyle = '#d8c6a6';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    text(ctx, 'WEATHER', x + 10, y + 12, 6.6, P.inkSoft, SANS, 'left', '700');
+    text(ctx, '3 DAYS', x + 10, y + 23, 6.6, P.inkSoft, SANS, 'left', '400');
     for (var i = 0; i < 3; i++) {
       var d = state.weather[i];
-      var cx = x + 12 + i * 120;
-      rr(ctx, cx, y + 21, 112, 30, 6);
+      var cx = x + 74 + i * 172;
+      rr(ctx, cx, y + 4, 166, 22, 5);
       ctx.fillStyle = i === 0 ? '#f6e9c8' : '#f7f1e3';
       ctx.fill();
       if (i === 0) {
         ctx.strokeStyle = P.mustard;
-        ctx.lineWidth = 1.6;
-        rr(ctx, cx, y + 21, 112, 30, 6);
+        ctx.lineWidth = 1.2;
+        rr(ctx, cx, y + 4, 166, 22, 5);
         ctx.stroke();
       }
-      weather.iconPath(ctx, d.icon, cx + 16, y + 36, 17, i === 0 ? P.mustard : P.inkSoft);
-      text(ctx, (i === 0 ? 'TODAY ' : i === 1 ? 'TOMORROW ' : 'NEXT ') + d.label, cx + 31, y + 33, 6.2, P.inkSoft, SANS, 'left', '700');
-      text(ctx, d.high + '°/' + d.low + '°  ' + (d.rain ? '+rain' : 'evap ' + d.evap), cx + 31, y + 45, 7, P.ink, SANS, 'left', '700');
+      weather.iconPath(ctx, d.icon, cx + 13, y + 15, 15, i === 0 ? P.mustard : P.inkSoft);
+      text(ctx, (i === 0 ? 'TODAY · ' : i === 1 ? 'TOMORROW · ' : 'NEXT · ') + d.label.toUpperCase(), cx + 28, y + 12, 6, P.inkSoft, SANS, 'left', '700');
+      text(ctx, d.high + '°/' + d.low + '° · ' + (d.rain ? '+rain, tank fills' : 'evap ' + d.evap + '%'), cx + 28, y + 22, 6.8, P.ink, SANS, 'left', '700');
     }
   }
 
   function drawTelemetry(ctx, state) {
-    var x = L.right.x, y = L.right.y + 552, w = L.right.w, h = 32;
+    var x = L.right.x, y = L.right.y + 529, w = L.right.w, h = 28;
     rr(ctx, x, y, w, h, 6);
     ctx.fillStyle = '#3f2c1f';
     ctx.fill();
     var carry = state.carry || { water: 0, soil: 0 };
-    text(ctx, 'CARRIED: water ' + carry.water + ' L · soil ' + carry.soil + '%', x + 12, y + 13, 7.2, '#f6d27b', SANS, 'left', '700');
+    text(ctx, 'CARRIED: water ' + carry.water + ' L · soil ' + carry.soil + '%', x + 12, y + 11, 7.2, '#f6d27b', SANS, 'left', '700');
     var parts = [
       'DAY ' + absDay(state) + '/112',
       'TANK ' + Math.round(state.tank) + '/' + state.tankMax + ' L',
@@ -868,7 +955,7 @@
       'COMPOST ' + Math.round(state.compost) + ' kg',
       'WILTED ' + state.wilted
     ];
-    text(ctx, parts.join('  ·  '), x + 12, y + 25, 6.4, '#f3e6c8', SANS, 'left', '700');
+    textFit(ctx, parts.join('  ·  '), x + 12, y + 23, 6.4, w - 24, '#f3e6c8', 'left', '700');
   }
 
   // ---- toolbar ----
@@ -1084,6 +1171,20 @@
 
     // fair results with a stall
     drawFairCard(ctx, x + 492, y + 296, 412, 196, state);
+
+    // the market day, straight after the fair card and above CONTINUE
+    var mk = state.market || { served: 0, takings: 0, bestseller: null };
+    rr(ctx, x + 492, y + 500, 412, 86, 8);
+    ctx.fillStyle = '#fbf2da';
+    ctx.fill();
+    ctx.strokeStyle = '#e0c98d';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    text(ctx, 'MARKET DAY', x + 506, y + 518, 8, P.rust, SANS, 'left', '700');
+    text(ctx, 'coins in the tin', x + 890, y + 518, 6.6, P.inkSoft, SANS, 'right', '400');
+    text(ctx, mk.served + ' customers served · +' + mk.takings + ' c', x + 506, y + 541, 13.5, P.ink, SERIF, 'left', '700');
+    text(ctx, 'Best seller: ' + (mk.bestseller || 'Tomato Soup'), x + 506, y + 561, 8.6, P.leafDark, SANS, 'left', '700');
+    text(ctx, 'takings feed the shop and the next season', x + 506, y + 576, 6.4, P.inkSoft, SANS, 'left', '400');
 
     // continue
     rr(ctx, x + 492, y + h - 68, 412, 40, 8);
@@ -1391,7 +1492,7 @@
     ctx.font = '700 10px ' + SANS;
     var tw = Math.min(L.garden.w - 24, ctx.measureText(state.toast.text).width + 36);
     var cx = L.garden.x + L.garden.w / 2;
-    var ty = L.garden.y + L.garden.h - 22;
+    var ty = L.garden.y + 2;
     rr(ctx, cx - tw / 2, ty, tw, 19, 9);
     ctx.fillStyle = '#3f2c1f';
     ctx.fill();
@@ -1403,13 +1504,15 @@
     ctx.clearRect(0, 0, 1280, 720);
     state.zones = {};
     drawHUD(ctx, state);
+    drawBanner(ctx, state);
     drawMap(ctx, state);
     drawGarden(ctx, state);
+    drawWeatherStrip(ctx, state);
     drawCalendar(ctx, state);
-    drawPlanner(ctx, state);
+    drawPlannerLine(ctx, state);
+    drawMarket(ctx, state);
     drawSeeds(ctx, state);
     drawHarvest(ctx, state);
-    drawWeather(ctx, state);
     drawTelemetry(ctx, state);
     drawToolbar(ctx, state);
     drawToast(ctx, state);

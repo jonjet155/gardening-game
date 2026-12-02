@@ -8,6 +8,7 @@
   var crops = root.SG.crops;
   var beds = root.SG.beds;
   var weather = root.SG.weather;
+  var market = root.SG.market;
   var campaign = root.SG.campaign;
 
   var START_SEEDS = {
@@ -57,6 +58,7 @@
       lastHarvest: null,
       carry: { water: 0, soil: 0 },
       fairs: { entries: [], ribbons: 0 },
+      market: market.create(0, 1),
       freeze: false
     };
     state.weather = weather.forecastFor(0, 1, rand);
@@ -100,6 +102,13 @@
         state.seeds[state.selectedSeed] = (state.seeds[state.selectedSeed] || 0) + 5;
         say('+5 ' + crops.get(state.selectedSeed).name + ' packets delivered.');
         afterAction();
+      },
+      serveCustomer: function (id) {
+        var state = s();
+        if (state.result) return;
+        var res = market.serve(state, id);
+        say(res.msg);
+        if (res.ok) afterAction();
       },
       sprayFirstPest: function () {
         var state = s();
@@ -157,6 +166,9 @@
           state.weather = [prev[1], prev[2], weather.nextDay(state.season, state.day + 2, state.rand)];
         }
         state.beds.forEach(function (b) { b.wateredToday = false; });
+        // The lane sets up a fresh market every morning; yesterday's takings
+        // stay on yesterday's ledger.
+        state.market = market.roll(state);
         campaign.checkComplete(state);
       },
       dismissResult: function () {
