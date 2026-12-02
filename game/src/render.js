@@ -648,7 +648,10 @@
     var idx = campaign.currentIndex(state);
     var job = C.jobs[idx];
     var prog = campaign.progressOf(state, job);
-    if (!state.result) {
+    // The toast borrows this strip while it is up, so the job line is either
+    // fully readable or not drawn at all — never cut in half by the pill.
+    var toastUp = state.toast && state.toast.age <= 2.6;
+    if (!state.result && !toastUp) {
       // One slim strip carries the job now that the loop banner has the top: the
       // bed grid keeps its exact size and position underneath.
       rr(ctx, g.x + 4, g.y + 2, g.w - 8, 16, 5);
@@ -840,8 +843,8 @@
       }
     }
 
-    var waiting = m.customers.length - m.served;
-    text(ctx, m.served + ' served · ' + waiting + ' waiting · ' + rows.length + ' of ' + m.customers.length + ' orders on the stall', x + 12, y + 159, 6.4, P.inkSoft, SANS, 'left', '700');
+    var waitingHere = rows.filter(function (r) { return r.status !== 'served'; }).length;
+    text(ctx, m.served + ' served · ' + waitingHere + ' waiting at the stall · ' + m.customers.length + ' orders today', x + 12, y + 159, 6.4, P.inkSoft, SANS, 'left', '700');
   }
 
   function drawSeeds(ctx, state) {
@@ -904,9 +907,9 @@
       ctx.fillStyle = def.color;
       ctx.fill();
       var shortName = def.name.indexOf(' ') > 0 ? def.name.split(' ').pop() : def.name;
-      textFit(ctx, shortName, cx + 18, y + 33, 6, 30, P.ink, 'left', '700');
-      text(ctx, state.harvested[ids[i]] + ' kg', cx + 58, y + 33, 6.4, P.ink, SANS, 'right', '700');
-      text(ctx, '→ ' + root.SG.market.coinValue(ids[i], state.harvested[ids[i]]) + ' c', cx + 58, y + 48, 7.4, P.mustard, SANS, 'right', '700');
+      textFit(ctx, shortName, cx + 16, y + 32, 6.2, 46, P.ink, 'left', '700');
+      text(ctx, state.harvested[ids[i]] + ' kg', cx + 16, y + 47, 6.2, P.inkSoft, SANS, 'left', '700');
+      text(ctx, '→ ' + root.SG.market.coinValue(ids[i], state.harvested[ids[i]]) + ' c', cx + 60, y + 47, 7, P.mustard, SANS, 'right', '700');
     }
   }
 
@@ -1172,19 +1175,18 @@
     // fair results with a stall
     drawFairCard(ctx, x + 492, y + 296, 412, 196, state);
 
-    // the market day, straight after the fair card and above CONTINUE
+    // the market day, tucked between the fair card and CONTINUE
     var mk = state.market || { served: 0, takings: 0, bestseller: null };
-    rr(ctx, x + 492, y + 500, 412, 86, 8);
+    rr(ctx, x + 492, y + 498, 412, 48, 8);
     ctx.fillStyle = '#fbf2da';
     ctx.fill();
     ctx.strokeStyle = '#e0c98d';
     ctx.lineWidth = 1.4;
     ctx.stroke();
-    text(ctx, 'MARKET DAY', x + 506, y + 518, 8, P.rust, SANS, 'left', '700');
-    text(ctx, 'coins in the tin', x + 890, y + 518, 6.6, P.inkSoft, SANS, 'right', '400');
-    text(ctx, mk.served + ' customers served · +' + mk.takings + ' c', x + 506, y + 541, 13.5, P.ink, SERIF, 'left', '700');
-    text(ctx, 'Best seller: ' + (mk.bestseller || 'Tomato Soup'), x + 506, y + 561, 8.6, P.leafDark, SANS, 'left', '700');
-    text(ctx, 'takings feed the shop and the next season', x + 506, y + 576, 6.4, P.inkSoft, SANS, 'left', '400');
+    text(ctx, 'MARKET DAY · ' + C.seasons[state.season].name.toUpperCase() + ' d' + state.day, x + 506, y + 511, 7, P.rust, SANS, 'left', '700');
+    text(ctx, 'coins in the tin', x + 890, y + 511, 6.4, P.inkSoft, SANS, 'right', '400');
+    text(ctx, mk.served + ' customers served · +' + mk.takings + ' c', x + 506, y + 528, 12.5, P.ink, SERIF, 'left', '700');
+    text(ctx, 'Best seller: ' + (mk.bestseller || 'Tomato Soup'), x + 506, y + 541, 7.6, P.leafDark, SANS, 'left', '700');
 
     // continue
     rr(ctx, x + 492, y + h - 68, 412, 40, 8);
