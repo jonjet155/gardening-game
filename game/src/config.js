@@ -34,19 +34,28 @@
     { name: 'Winter', month: 'December', sky: '#dfe4e6', hill: '#b9c3bd', accent: '#6f857f', note: 'Cold frames and stores.' }
   ];
 
+  // Twenty-four crops, six or seven for every season, each with its own colour,
+  // days-to-crop and silhouette. Five growth stages are drawn for all of them.
   var crops = [
     { id: 'radish', name: 'Radish', seasons: [0], days: 4, kg: 1.6, price: 5, seed: 2, art: 'radish', color: '#c4553b', accent: '#f0d7c1', blurb: 'Four days to a crisp little win.' },
     { id: 'chive', name: 'Chives', seasons: [0], days: 5, kg: 0.9, price: 10, seed: 3, art: 'chive', color: '#6f9c55', accent: '#c9e0b0', blurb: 'A cut-and-come herb for the spiral.' },
+    { id: 'spinach', name: 'Spinach', seasons: [0], days: 5, kg: 1.3, price: 7, seed: 3, art: 'spinach', color: '#3f7444', accent: '#cfe0bd', blurb: 'Broad leaves for the cool weeks.' },
     { id: 'lettuce', name: 'Lettuce', seasons: [0], days: 6, kg: 2.2, price: 5, seed: 2, art: 'lettuce', color: '#8fb56b', accent: '#e3efc8', blurb: 'Loose hearts, steady money.' },
     { id: 'pea', name: 'Peas', seasons: [0], days: 7, kg: 2.6, price: 6, seed: 3, art: 'pea', color: '#7fae5a', accent: '#d7e9b6', blurb: 'Sweet pods on a short trellis.' },
     { id: 'carrot', name: 'Carrot', seasons: [0], days: 8, kg: 3.0, price: 5, seed: 2, art: 'carrot', color: '#d4842f', accent: '#f2d8b0', blurb: 'Loose soil makes long roots.' },
+    { id: 'onion', name: 'Spring Onion', seasons: [0], days: 9, kg: 2.2, price: 6, seed: 3, art: 'onion', color: '#8aa05a', accent: '#e7efcf', blurb: 'Green tops, white shanks, quick money.' },
     { id: 'basil', name: 'Basil', seasons: [1], days: 5, kg: 1.1, price: 10, seed: 3, art: 'basil', color: '#4f8443', accent: '#cfe4b6', blurb: 'The bee highway pays by the leaf.' },
     { id: 'bean', name: 'Beans', seasons: [1], days: 7, kg: 2.4, price: 7, seed: 3, art: 'bean', color: '#5e8c4a', accent: '#d6e6b6', blurb: 'Climbing pods, picked young.' },
+    { id: 'cucumber', name: 'Cucumber', seasons: [1], days: 8, kg: 3.4, price: 6, seed: 4, art: 'cucumber', color: '#4f7a3a', accent: '#dfecc4', blurb: 'A long cool fruit on the warm wall.' },
     { id: 'courgette', name: 'Courgette', seasons: [1], days: 9, kg: 3.8, price: 6, seed: 4, art: 'courgette', color: '#6d9440', accent: '#e2e7a8', blurb: 'Glossy and generous.' },
+    { id: 'chilli', name: 'Chilli', seasons: [1], days: 9, kg: 1.6, price: 11, seed: 5, art: 'chilli', color: '#c33a2c', accent: '#f4c7a2', blurb: 'Small, hot and worth the wait.' },
+    { id: 'fennel', name: 'Fennel', seasons: [1], days: 10, kg: 2.0, price: 9, seed: 4, art: 'fennel', color: '#93a860', accent: '#e9efcd', blurb: 'Feathery tops and a sweet bulb.' },
     { id: 'tomato', name: 'Tomato', seasons: [1], days: 10, kg: 4.2, price: 8, seed: 6, art: 'tomato', color: '#c34a35', accent: '#f3c96a', blurb: 'Slow, then suddenly the star.' },
     { id: 'beetroot', name: 'Beetroot', seasons: [2], days: 9, kg: 3.2, price: 6, seed: 3, art: 'beetroot', color: '#8e3a52', accent: '#e9c0c6', blurb: 'Stores well for the winter table.' },
+    { id: 'broccoli', name: 'Broccoli', seasons: [2], days: 10, kg: 2.4, price: 8, seed: 4, art: 'broccoli', color: '#4c7a4a', accent: '#d3e5c2', blurb: 'A tight green head before the cold.' },
     { id: 'leek', name: 'Leek', seasons: [2], days: 11, kg: 2.8, price: 7, seed: 3, art: 'leek', color: '#7d9c5c', accent: '#eaf0cf', blurb: 'Stands through the first frosts.' },
     { id: 'squash', name: 'Squash', seasons: [2], days: 12, kg: 4.6, price: 6, seed: 4, art: 'squash', color: '#c78a3a', accent: '#f0d79a', blurb: 'A patient, sprawling crop.' },
+    { id: 'parsnip', name: 'Parsnip', seasons: [2], days: 12, kg: 3.6, price: 7, seed: 4, art: 'parsnip', color: '#d8c08e', accent: '#f3e8c8', blurb: 'Frost sweetens the long root.' },
     { id: 'pumpkin', name: 'Pumpkin', seasons: [2], days: 14, kg: 9.5, price: 4, seed: 7, art: 'pumpkin', color: '#d98b2b', accent: '#f6d27b', blurb: 'Fourteen days for the giant.' },
     { id: 'salad', name: 'Winter Salad', seasons: [3], days: 6, kg: 1.4, price: 6, seed: 3, art: 'salad', color: '#79a06a', accent: '#dcebcf', blurb: 'A cold-frame cut-and-come.' },
     { id: 'kale', name: 'Kale', seasons: [3], days: 9, kg: 2.6, price: 7, seed: 4, art: 'kale', color: '#476f4d', accent: '#bcd3ac', blurb: 'Frost makes it sweeter.' },
@@ -82,10 +91,22 @@
     { id: 'beehive', name: 'Beehive', cost: 65, effect: '+12% harvest yield.', blurb: 'The allotment’s loudest neighbours.' }
   ];
 
+  // The year is four 28-day seasons. Eight fairs sit on it, two per season.
+  var fairs = [
+    { id: 'blossom', season: 0, day: 7, name: 'Blossom Fair', prize: '+40 c · 2 stars', note: 'Early lettuce and cut flowers.' },
+    { id: 'seed-swap', season: 0, day: 24, name: 'Seed Swap', prize: '+50 c · 5 packets', note: 'Trade a row for next season’s seed.' },
+    { id: 'midsummer', season: 1, day: 12, name: 'Midsummer Fair', prize: '+70 c · 3 stars', note: 'Tomatoes, basil and the bee tent.' },
+    { id: 'honey', season: 1, day: 26, name: 'Honey Fair', prize: '+60 c · beehive', note: 'The loudest tent on the hill.' },
+    { id: 'harvest', season: 2, day: 10, name: 'Harvest Fair', prize: '+90 c · 3 stars', note: 'Squash, roots and the big marquee.' },
+    { id: 'pumpkin-show', season: 2, day: 24, name: 'Pumpkin Show', prize: '+120 c · rosette', note: 'One giant on the scales.' },
+    { id: 'frost', season: 3, day: 9, name: 'Frost Market', prize: '+80 c · preserves', note: 'Jars, kraut and cold-frame greens.' },
+    { id: 'year-end', season: 3, day: 27, name: 'Year’s End Fair', prize: '+150 c · trophy', note: 'The whole year on one trestle.' }
+  ];
+
   var layouts = [
-    { name: 'Spring Mix', beds: ['radish', 'lettuce', 'chive', 'pea'] },
-    { name: 'Cash Crop', beds: ['tomato', 'pumpkin', 'garlic', 'carrot'] },
-    { name: 'Bee Garden', beds: ['basil', 'bean', 'chive', 'kale'] }
+    { name: 'Spring Mix', beds: ['radish', 'lettuce', 'chive', 'spinach', 'pea', 'carrot', 'onion', 'pea', 'lettuce', 'radish', 'onion', 'spinach'] },
+    { name: 'Cash Crop', beds: ['tomato', 'chilli', 'cucumber', 'fennel', 'pumpkin', 'squash', 'parsnip', 'garlic', 'beetroot', 'broccoli', 'leek', 'tomato'] },
+    { name: 'Bee Garden', beds: ['basil', 'bean', 'chive', 'fennel', 'courgette', 'kale', 'salad', 'pea', 'basil', 'bean', 'kale', 'chive'] }
   ];
 
   var tools = [
@@ -122,10 +143,16 @@
     tools: tools,
     weatherKinds: weatherKinds,
     seasonWeather: seasonWeather,
+    fairs: fairs,
     daysPerSeason: 28,
+    daysPerYear: 112,
     startCoins: 30,
     tankBase: 40,
     tankBig: 80,
-    bedNames: ['Bed 1 · North', 'Bed 2 · Wall', 'Bed 3 · Gate', 'Bed 4 · South']
+    bedNames: [
+      'Bed 1 · North', 'Bed 2 · Wall', 'Bed 3 · Gate', 'Bed 4 · South',
+      'Bed 5 · Kiln', 'Bed 6 · Hedge', 'Bed 7 · Brook', 'Bed 8 · Stone',
+      'Bed 9 · Orchard', 'Bed 10 · Lane', 'Bed 11 · Corner', 'Bed 12 · Well'
+    ]
   };
 })(window);

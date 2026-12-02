@@ -1,6 +1,6 @@
-/* beds.js — the four beds and what carries between days: water drains with the
-   weather, soil and nutrient fall as crops feed, pests arrive, a thirsty bed
-   wilts, and every bed can say in one line what it needs next. */
+/* beds.js — the twelve raised beds and what carries between days: water drains
+   with the weather, soil and nutrient fall as crops feed, pests arrive, a
+   thirsty bed wilts, and every bed can say in one line what it needs next. */
 (function (root) {
   'use strict';
 
@@ -44,7 +44,9 @@
     if (bed.nutrient < 34) return 'Nitrogen low — add compost';
     if (bed.soil < 38) return 'Soil compacted — compost before planting';
     if (ripe(bed)) return 'Ready — lift with the basket';
-    if (bed.crop && bed.growth < 26) return 'Sprouting — keep it damp';
+    if (bed.crop && bed.growth < 12) return 'Sprouting — keep it damp';
+    if (bed.crop && bed.growth < 30) return 'Seedling — water little and often';
+    if (bed.crop && bed.growth >= 62) return 'Fruiting — keep water steady';
     if (bed.crop) {
       var days = crops.daysLeft(bed, state.season, state.upgrades);
       return 'On track — ' + days + ' day' + (days === 1 ? '' : 's') + ' to harvest';
@@ -148,7 +150,21 @@
     return { ok: true, msg: bed.name.split(' · ')[0] + ' cleared for the next sowing.' };
   }
 
-  // One morning for all four beds. The weather has already been rolled.
+  // What the plot is holding at the end of a day: water in the bed soil and
+  // the soil condition itself carry into tomorrow and across a season change.
+  function carried(state) {
+    var water = 0, soil = 0;
+    state.beds.forEach(function (bed) {
+      water += bed.water / 100 * 3;
+      soil += bed.soil;
+    });
+    return {
+      water: Math.round(water),
+      soil: Math.round(soil / state.beds.length)
+    };
+  }
+
+  // One morning for all twelve beds. The weather has already been rolled.
   function tickMorning(state) {
     var evap = state.weather[0].evap;
     var rain = state.weather[0].rain || 0;
@@ -216,6 +232,7 @@
     harvest: harvest,
     tidy: tidy,
     tickMorning: tickMorning,
+    carried: carried,
     readout: readout,
     clamp: clamp,
     has: has,

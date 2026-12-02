@@ -1,7 +1,8 @@
 /* render.js — everything the player sees, drawn flat on one 1280×720 canvas:
-   the hillside campaign map, the four hero beds, the season calendar, the seed
-   and harvest inventories, the weather strip, pest alerts, telemetry, the tool
-   bar and the result, shop and layout panels. */
+   the hillside campaign map, the twelve hero beds, the 112-day year with its
+   eight fairs, the season planner, the seed and harvest inventories, the
+   weather strip, carry-over telemetry, the tool bar and the result, shop and
+   layout panels. */
 (function (root) {
   'use strict';
 
@@ -19,7 +20,8 @@
     map: { x: 8, y: 56, w: 224, h: 584 },
     garden: { x: 240, y: 56, w: 648, h: 584 },
     right: { x: 896, y: 56, w: 376 },
-    toolbar: { x: 0, y: 646, w: 1280, h: 68 }
+    toolbar: { x: 0, y: 646, w: 1280, h: 68 },
+    beds: { x: 244, y: 102, w: 155, h: 164, gapX: 6, gapY: 6, cols: 4 }
   };
 
   function rr(ctx, x, y, w, h, r) {
@@ -124,6 +126,8 @@
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
   }
 
+  function absDay(state) { return campaign.absoluteDay(state); }
+
   // ---- small drawn objects ----
 
   function iconTrowel(ctx, x, y, s, color) {
@@ -218,15 +222,6 @@
     else if (id === 'compost') iconCompost(ctx, x, y, s);
   }
 
-  function bucketOfTicks(ctx, x, y, w, h, pct) {
-    rr(ctx, x, y, w, h, 2);
-    ctx.fillStyle = '#e3d6bd';
-    ctx.fill();
-    rr(ctx, x, y, w * Math.max(0, Math.min(1, pct)), h, 2);
-    ctx.fillStyle = P.leaf;
-    ctx.fill();
-  }
-
   // ---- background ----
 
   function drawHills(ctx, x, y, w, h, season) {
@@ -293,7 +288,7 @@
 
     hudChip(ctx, 248, 9, 122, 'COINS', state.coins + ' c', P.mustard);
     var season = C.seasons[state.season];
-    hudChip(ctx, 378, 9, 158, season.name.toUpperCase() + ' · CALENDAR', 'Day ' + state.day + ' of 28', P.leaf);
+    hudChip(ctx, 378, 9, 158, season.name.toUpperCase() + ' · CALENDAR', 'Day ' + absDay(state) + ' / 112', P.leaf);
     hudChip(ctx, 544, 9, 104, 'STARS', state.stars + ' / 42', P.mustard);
     hudChip(ctx, 656, 9, 138, 'WATER TANK', Math.round(state.tank) + ' / ' + state.tankMax + ' L', P.water);
     hudChip(ctx, 802, 9, 122, 'HARVEST', state.harvestKg.toFixed(1) + ' kg', P.rust);
@@ -315,7 +310,7 @@
     var m = L.map;
     card(ctx, m.x, m.y, m.w, m.h, '#f2e8d5', '#d9c9ab');
     text(ctx, 'CAMPAIGN MAP', m.x + 12, m.y + 20, 11, P.ink, SANS, 'left', '700');
-    text(ctx, '14 JOBS · 4 SEASONS', m.x + 12, m.y + 31, 7, P.inkSoft, SANS, 'left', '700');
+    text(ctx, '14 JOBS · 4 SEASONS · 8 FAIRS', m.x + 12, m.y + 31, 6.8, P.inkSoft, SANS, 'left', '700');
 
     var top = m.y + 38;
     var bandH = 134;
@@ -333,7 +328,8 @@
       rr(ctx, m.x + 12, by + 2, 4, 13, 2);
       ctx.fill();
       text(ctx, season.name.toUpperCase(), m.x + 21, by + 13, 8.5, P.ink, SANS, 'left', '700');
-      text(ctx, season.month, m.x + 78, by + 13, 7, P.inkSoft, SANS, 'left', '400');
+      var fairDays = campaign.fairsOfSeason(s).map(function (f) { return 'd' + f.day; }).join(', ');
+      textFit(ctx, 'fair ' + fairDays, m.x + 82, by + 13, 5.9, 108, P.inkSoft, 'left', '400');
       text(ctx, s === state.season ? 'NOW' : (state.jobs[s * 4] && state.jobs[s * 4].done ? 'DONE' : 'LATER'), m.x + m.w - 12, by + 13, 6.5, s === state.season ? P.rust : P.inkSoft, SANS, 'right', '700');
 
       for (var j = 0; j < 4; j++) {
@@ -379,27 +375,8 @@
   function drawGardenGround(ctx, state) {
     var g = L.garden;
     drawHills(ctx, g.x, g.y, g.w, g.h, state.season);
-    // fence along the top of the plot
     ctx.save();
-    ctx.globalAlpha = 0.5;
-    ctx.strokeStyle = '#8a6444';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(g.x + 10, g.y + 92);
-    ctx.lineTo(g.x + g.w - 10, g.y + 92);
-    ctx.stroke();
-    for (var i = 0; i < 16; i++) {
-      var fx = g.x + 18 + i * 40;
-      ctx.beginPath();
-      ctx.moveTo(fx, g.y + 84);
-      ctx.lineTo(fx, g.y + 100);
-      ctx.stroke();
-    }
-    ctx.restore();
-    // A low hedge line in the sliver of ground between the bed cards, so no
-    // background prop ever pokes out from behind a card as a clipped shape.
-    ctx.save();
-    ctx.globalAlpha = 0.45;
+    ctx.globalAlpha = 0.4;
     ctx.strokeStyle = P.leafDark;
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -410,9 +387,9 @@
   }
 
   function stagePill(ctx, x, y, label, fill, w) {
-    var width = w || 62;
-    chip(ctx, x - width, y - 11, width, 17, fill, null);
-    text(ctx, label, x - width / 2, y + 1, 7, '#fff', SANS, 'center', '700');
+    var width = w || 52;
+    chip(ctx, x - width, y - 10, width, 15, fill, null);
+    textFit(ctx, label, x - width / 2, y + 1, 5.8, width - 8, '#fff', 'center', '700');
   }
 
   function drawBed(ctx, state, bed, x, y, w, h) {
@@ -423,71 +400,71 @@
 
     ctx.save();
     ctx.shadowColor = 'rgba(51,38,28,0.18)';
-    ctx.shadowBlur = 8;
-    ctx.shadowOffsetY = 3;
-    rr(ctx, x, y, w, h, 12);
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
+    rr(ctx, x, y, w, h, 10);
     ctx.fillStyle = '#fdf7e9';
     ctx.fill();
     ctx.restore();
 
-    rr(ctx, x, y, w, h, 12);
+    rr(ctx, x, y, w, h, 10);
     ctx.strokeStyle = beds.ripe(bed) ? P.mustard : active ? P.leaf : '#d8c6a6';
-    ctx.lineWidth = active || beds.ripe(bed) ? 2.4 : 1.4;
+    ctx.lineWidth = active || beds.ripe(bed) ? 2.2 : 1.3;
     ctx.stroke();
 
-    text(ctx, bed.name, x + 12, y + 19, 10, P.ink, SANS, 'left', '700');
+    textFit(ctx, bed.name, x + 9, y + 14, 8.2, w - 62, P.ink, 'left', '700');
     var stage = bed.crop ? crops.stageName(bed.growth / 100) : 'Empty';
-    var pillColor = !bed.crop ? '#b9a98c' : beds.ripe(bed) ? P.mustard : stage === 'Flowering' ? P.plum : P.leaf;
-    stagePill(ctx, x + w - 10, y + 18, stage.toUpperCase(), pillColor, 58);
+    var pillColor = !bed.crop ? '#b9a98c' : beds.ripe(bed) ? P.mustard : stage === 'Fruiting' ? P.plum : stage === 'Seedling' ? P.leafDark : P.leaf;
+    stagePill(ctx, x + w - 7, y + 12, stage.toUpperCase(), pillColor, 50);
 
-    // the bed itself: timber frame, dark soil, three plants
-    var fx = x + 12, fy = y + 30, fw = w - 24, fh = 118;
-    rr(ctx, fx, fy, fw, fh, 6);
+    // the bed itself: timber frame, dark soil, two plants
+    var fx = x + 8, fy = y + 19, fw = w - 16, fh = 66;
+    rr(ctx, fx, fy, fw, fh, 5);
     ctx.fillStyle = '#8a6444';
     ctx.fill();
-    rr(ctx, fx + 6, fy + 6, fw - 12, fh - 12, 3);
+    rr(ctx, fx + 5, fy + 5, fw - 10, fh - 10, 3);
     ctx.fillStyle = '#5b3d29';
     ctx.fill();
     ctx.save();
     ctx.beginPath();
-    ctx.rect(fx + 6, fy + 6, fw - 12, fh - 12);
+    ctx.rect(fx + 5, fy + 5, fw - 10, fh - 10);
     ctx.clip();
     ctx.strokeStyle = 'rgba(255,255,255,0.07)';
     ctx.lineWidth = 2;
-    for (var r = 0; r < 4; r++) {
+    for (var r = 0; r < 3; r++) {
       ctx.beginPath();
-      ctx.moveTo(fx + 10, fy + 22 + r * 22);
-      ctx.lineTo(fx + fw - 10, fy + 18 + r * 22);
+      ctx.moveTo(fx + 8, fy + 20 + r * 16);
+      ctx.lineTo(fx + fw - 8, fy + 17 + r * 16);
       ctx.stroke();
     }
     if (bed.crop) {
-      var size = 98;
-      var baseY = fy + fh - 12;
+      var size = 58;
+      var baseY = fy + fh - 13;
       var prog = bed.growth / 100;
-      crops.drawCrop(ctx, bed.crop, fx + fw * 0.26, baseY, size, prog, { sway: 0 });
-      crops.drawCrop(ctx, bed.crop, fx + fw * 0.5, baseY + 4, size * 1.08, prog, { sway: 0 });
-      crops.drawCrop(ctx, bed.crop, fx + fw * 0.745, baseY, size, prog, { sway: 0 });
+      crops.drawCrop(ctx, bed.crop, fx + fw * 0.33, baseY, size, prog, { sway: 0 });
+      crops.drawCrop(ctx, bed.crop, fx + fw * 0.69, baseY + 2, size * 1.06, prog, { sway: 0 });
       if (bed.pest) {
         ctx.fillStyle = '#b5422c';
         for (var p = 0; p < 5; p++) {
           ctx.beginPath();
-          ctx.arc(fx + 30 + p * 18 + (p % 2) * 6, fy + 18 + (p % 3) * 7, 2.4, 0, Math.PI * 2);
+          ctx.arc(fx + 22 + p * 24 + (p % 2) * 6, fy + 12 + (p % 3) * 7, 2.2, 0, Math.PI * 2);
           ctx.fill();
         }
       }
       if (bed.wilted) {
         ctx.fillStyle = 'rgba(120, 110, 90, 0.35)';
-        ctx.fillRect(fx + 6, fy + 6, fw - 12, fh - 12);
+        ctx.fillRect(fx + 5, fy + 5, fw - 10, fh - 10);
       }
       if (beds.ripe(bed)) {
-        ctx.fillStyle = 'rgba(242, 193, 78, 0.16)';
-        ctx.fillRect(fx + 6, fy + 6, fw - 12, fh - 12);
+        ctx.fillStyle = 'rgba(242, 193, 78, 0.18)';
+        ctx.fillRect(fx + 5, fy + 5, fw - 10, fh - 10);
       }
     } else {
-      text(ctx, 'bare soil · ready for a packet', fx + fw / 2, fy + fh / 2 + 4, 9, '#c9b79a', SANS, 'center', '400');
-      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
-      ctx.setLineDash([4, 5]);
-      rr(ctx, fx + fw / 2 - 30, fy + fh / 2 - 22, 60, 34, 4);
+      text(ctx, 'bare soil', fx + fw / 2, fy + fh / 2 - 1, 8, '#c9b79a', SANS, 'center', '700');
+      text(ctx, 'ready for a packet', fx + fw / 2, fy + fh / 2 + 10, 6.4, '#b7a284', SANS, 'center', '400');
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.setLineDash([4, 4]);
+      rr(ctx, fx + fw / 2 - 24, fy + fh / 2 - 16, 48, 26, 4);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -495,173 +472,122 @@
     if (pouring) drawPour(ctx, state, fx, fy, fw, fh);
 
     if (bed.pest) {
-      chip(ctx, x + w - 62, y + 32, 52, 16, '#b5422c', null);
-      text(ctx, 'APHIDS', x + w - 36, y + 43, 6.5, '#fff', SANS, 'center', '700');
+      chip(ctx, fx + 5, fy + 5, 36, 12, '#b5422c', null);
+      text(ctx, 'APHIDS', fx + 23, fy + 14, 5.4, '#fff', SANS, 'center', '700');
     }
 
-    // three meters
-    var meterY = y + 160;
+    // three meters in one compact row
     var meterDefs = [
       { label: 'WATER', v: bed.water, c: P.water },
       { label: 'SOIL', v: bed.soil, c: P.soilLight },
       { label: 'NUTRIENT', v: bed.nutrient, c: P.leaf }
     ];
     for (var i = 0; i < 3; i++) {
-      var mx = x + 12 + i * 98;
+      var mx = x + 9 + i * 47;
       var md = meterDefs[i];
-      text(ctx, md.label, mx, meterY, 6.5, P.inkSoft, SANS, 'left', '700');
-      text(ctx, Math.round(md.v) + '%', mx + 84, meterY, 7, P.ink, SANS, 'right', '700');
-      bar(ctx, mx, meterY + 4, 88, 6, md.v / 100, md.c);
+      text(ctx, md.label, mx, y + 94, 5.4, P.inkSoft, SANS, 'left', '700');
+      text(ctx, Math.round(md.v) + '%', mx + 37, y + 101, 7.6, P.ink, SANS, 'right', '700');
+      bar(ctx, mx, y + 104, 38, 4, md.v / 100, md.c);
     }
 
     // growth line
-    var gy = y + 184;
     if (bed.crop) {
-      text(ctx, Math.round(bed.growth) + '%', x + 12, gy + 13, 20, P.ink, SERIF, 'left', '700');
-      text(ctx, 'GROWTH', x + 76, gy + 4, 6.5, P.inkSoft, SANS, 'left', '700');
-      text(ctx, drows.stage.toUpperCase(), x + 76, gy + 13, 8, cropDef.color, SANS, 'left', '700');
-      text(ctx, drows.days + (drows.days === 1 ? ' day' : ' days'), x + w - 76, gy + 4, 9, P.ink, SANS, 'right', '700');
-      text(ctx, 'TO HARVEST', x + w - 76, gy + 13, 6.2, P.inkSoft, SANS, 'right', '700');
-      text(ctx, drows.yield.toFixed(1) + ' kg', x + w - 12, gy + 9, 12, P.leafDark, SANS, 'right', '700');
-      text(ctx, 'FORECAST', x + w - 12, gy + 18, 6.2, P.inkSoft, SANS, 'right', '700');
-      bar(ctx, x + 12, gy + 20, w - 24, 4, bed.growth / 100, cropDef.color);
+      text(ctx, Math.round(bed.growth) + '%', x + 9, y + 131, 16, P.ink, SERIF, 'left', '700');
+      text(ctx, 'GROWTH', x + 60, y + 119, 5.4, P.inkSoft, SANS, 'left', '700');
+      textFit(ctx, drows.stage.toUpperCase(), x + 60, y + 128, 6.6, 56, cropDef.color, 'left', '700');
+      text(ctx, drows.days + (drows.days === 1 ? ' day' : ' days'), x + w - 9, y + 120, 8, P.ink, SANS, 'right', '700');
+      text(ctx, drows.yield.toFixed(1) + ' kg', x + w - 9, y + 131, 9, P.leafDark, SANS, 'right', '700');
+      bar(ctx, x + 9, y + 134, w - 18, 4, bed.growth / 100, cropDef.color);
     } else {
-      text(ctx, 'No crop', x + 12, gy + 12, 12, P.inkSoft, SANS, 'left', '700');
-      text(ctx, 'Pick a packet, then this bed.', x + 12, gy + 24, 7.5, P.inkSoft, SANS, 'left', '400');
+      text(ctx, 'No crop', x + 9, y + 125, 11, P.inkSoft, SANS, 'left', '700');
     }
 
     // one fix suggestion per bed
-    rr(ctx, x + 8, y + h - 28, w - 16, 22, 5);
+    rr(ctx, x + 6, y + 142, w - 12, 17, 5);
     ctx.fillStyle = bed.pest || bed.water < 32 || bed.nutrient < 34 ? '#f7e2c2' : '#eef1de';
     ctx.fill();
-    var sug = drows.suggestion;
-    if (sug.length > 48) sug = sug.slice(0, 47) + '…';
-    text(ctx, '→ ' + sug, x + 17, y + h - 13, 8, P.ink, SANS, 'left', '700');
+    textFit(ctx, '→ ' + drows.suggestion, x + 14, y + 154, 6.6, w - 26, P.ink, 'left', '700');
   }
 
+  // The gardener stands on the bed's near rim and the brass can hangs from a
+  // closed fist on its handle: the whole figure is scaled to the compact bed.
   function drawPour(ctx, state, fx, fy, fw, fh) {
     var t = state.anim.t || 0;
-    var base = fy + fh - 12;
-    var gx = fx + fw * 0.5 + 62;
+    var base = fy + fh - 8;
+    var gx = fx + fw * 0.8;
     ctx.save();
+    ctx.translate(gx, base);
+    ctx.scale(0.72, 0.72);
 
-    // An arm reaches from the gardener to the can, so the can is plainly held.
-    // ---- the gardener, feet on the bed's near rim ----
+    // boots, trousers, shirt and apron
     ctx.fillStyle = '#4a3222';
-    rr(ctx, gx - 14, base - 9, 13, 9, 3);
-    ctx.fill();
-    rr(ctx, gx + 2, base - 9, 13, 9, 3);
-    ctx.fill();
+    rr(ctx, -13, -9, 12, 9, 3); ctx.fill();
+    rr(ctx, 1, -9, 12, 9, 3); ctx.fill();
     ctx.fillStyle = '#5b4838';
-    rr(ctx, gx - 15, base - 33, 31, 26, 5);
-    ctx.fill();
+    rr(ctx, -14, -32, 29, 25, 5); ctx.fill();
     ctx.fillStyle = '#5e8c4a';
-    rr(ctx, gx - 17, base - 58, 35, 29, 8);
-    ctx.fill();
+    rr(ctx, -16, -57, 33, 28, 8); ctx.fill();
     ctx.fillStyle = '#e0a93b';
-    rr(ctx, gx - 9, base - 48, 19, 21, 4);
-    ctx.fill();
+    rr(ctx, -8, -47, 18, 20, 4); ctx.fill();
+
+    // head and straw hat
     ctx.fillStyle = '#e8c39b';
-    ctx.beginPath();
-    ctx.arc(gx, base - 65, 10, 0, Math.PI * 2);
-    ctx.fill();
-    // straw hat
+    ctx.beginPath(); ctx.arc(0, -64, 9, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#e0a93b';
-    ctx.beginPath();
-    ctx.ellipse(gx, base - 73, 18, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -72, 16, 4.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#f0c25a';
-    ctx.beginPath();
-    ctx.ellipse(gx, base - 77, 9, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -76, 8, 5.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = P.ink;
-    ctx.beginPath();
-    ctx.arc(gx - 3.5, base - 66, 1.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(gx + 3.5, base - 66, 1.2, 0, Math.PI * 2);
-    ctx.fill();
-    // reaching arm
+    ctx.beginPath(); ctx.arc(-3, -65, 1.1, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(3, -65, 1.1, 0, Math.PI * 2); ctx.fill();
+
+    // arm reaching to the can handle
     ctx.strokeStyle = '#e8c39b';
-    ctx.lineWidth = 8;
+    ctx.lineWidth = 7;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(gx - 13, base - 50);
-    ctx.quadraticCurveTo(gx - 28, base - 64, gx - 40, base - 73);
+    ctx.moveTo(-12, -50);
+    ctx.quadraticCurveTo(-26, -62, -36, -69);
     ctx.stroke();
 
-    // ---- brass watering can, gripped by that hand ----
+    // the brass can, held by that fist
     ctx.save();
-    ctx.translate(gx - 58, base - 63);
-    // handle, under the hand
+    ctx.translate(-46, -58);
     ctx.strokeStyle = '#b5821f';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(18, -2, 11, Math.PI, 0);
-    ctx.stroke();
-    // body
-    rr(ctx, -22, -3, 41, 29, 7);
-    ctx.fillStyle = P.mustard;
-    ctx.fill();
-    ctx.strokeStyle = '#b5821f';
-    ctx.lineWidth = 2;
-    rr(ctx, -22, -3, 41, 29, 7);
-    ctx.stroke();
-    // band on the can
+    ctx.lineWidth = 3.6;
+    ctx.beginPath(); ctx.arc(16, -2, 10, Math.PI, 0); ctx.stroke();
+    rr(ctx, -20, -3, 38, 27, 6);
+    ctx.fillStyle = P.mustard; ctx.fill();
+    ctx.strokeStyle = '#b5821f'; ctx.lineWidth = 2;
+    rr(ctx, -20, -3, 38, 27, 6); ctx.stroke();
     ctx.fillStyle = 'rgba(51,38,28,0.18)';
-    ctx.fillRect(-22, 9, 41, 4);
-    // spout
+    ctx.fillRect(-20, 8, 38, 4);
     ctx.beginPath();
-    ctx.moveTo(-22, 2);
-    ctx.lineTo(-50, -13);
-    ctx.lineTo(-54, -4);
-    ctx.lineTo(-24, 13);
+    ctx.moveTo(-20, 2); ctx.lineTo(-46, -12); ctx.lineTo(-50, -3); ctx.lineTo(-22, 12);
     ctx.closePath();
-    ctx.fillStyle = P.mustard;
-    ctx.fill();
-    ctx.strokeStyle = '#b5821f';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    // rose
-    ctx.beginPath();
-    ctx.ellipse(-54, -9, 5, 7, 0.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#b5821f';
-    ctx.fill();
-    // water falling on the plants
+    ctx.fillStyle = P.mustard; ctx.fill();
+    ctx.strokeStyle = '#b5821f'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(-50, -8, 5, 6.5, 0.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#b5821f'; ctx.fill();
+    // water falling on the crop
     ctx.strokeStyle = P.water;
     ctx.lineWidth = 2;
     for (var i = 0; i < 4; i++) {
-      var dx = -52 - (i % 2) * 5;
-      var dropY = 2 + ((t * 46 + i * 13) % 64);
-      ctx.beginPath();
-      ctx.moveTo(dx, dropY);
-      ctx.lineTo(dx - 2, dropY + 9);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(dx - 2, dropY + 12, 1.8, 0, Math.PI * 2);
-      ctx.fillStyle = P.waterLight;
-      ctx.fill();
+      var dx = -48 - (i % 2) * 5;
+      var dropY = 2 + ((t * 46 + i * 13) % 54);
+      ctx.beginPath(); ctx.moveTo(dx, dropY); ctx.lineTo(dx - 2, dropY + 8); ctx.stroke();
+      ctx.beginPath(); ctx.arc(dx - 2, dropY + 11, 1.7, 0, Math.PI * 2);
+      ctx.fillStyle = P.waterLight; ctx.fill();
     }
     ctx.restore();
 
-    // the fist closed round the handle: knuckles over the brass hoop
+    // fist closed round the handle
     ctx.fillStyle = '#e8c39b';
-    ctx.beginPath();
-    ctx.ellipse(gx - 40, base - 74, 6, 5, -0.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#c9a97c';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.ellipse(gx - 40, base - 74, 6, 5, -0.2, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(gx - 44, base - 72);
-    ctx.lineTo(gx - 40, base - 71);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(gx - 43, base - 76);
-    ctx.lineTo(gx - 38, base - 75);
-    ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(-36, -69, 5.5, 4.6, -0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#c9a97c'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(-36, -69, 5.5, 4.6, -0.2, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-40, -67); ctx.lineTo(-36, -66); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-39, -71); ctx.lineTo(-34, -70); ctx.stroke();
     ctx.restore();
   }
 
@@ -676,201 +602,273 @@
       rr(ctx, g.x + 6, g.y + 4, g.w - 12, 38, 8);
       ctx.fillStyle = 'rgba(253, 247, 233, 0.94)';
       ctx.fill();
-      text(ctx, 'JOB ' + (idx + 1) + ' · ' + C.seasons[job.season].name.toUpperCase(), g.x + 16, g.y + 16, 6.5, P.rust, SANS, 'left', '700');
+      text(ctx, 'JOB ' + (idx + 1) + ' / 14 · ' + C.seasons[job.season].name.toUpperCase() + ' · DAY ' + absDay(state) + '/112', g.x + 16, g.y + 15, 6.4, P.rust, SANS, 'left', '700');
       text(ctx, job.name, g.x + 16, g.y + 32, 14, P.ink, SERIF, 'left', '700');
-      text(ctx, job.blurb, g.x + 150, g.y + 32, 8, P.inkSoft, SANS, 'left', '400');
-      var barX = g.x + g.w - 220, barY = g.y + 16;
+      textFit(ctx, job.blurb, g.x + 150, g.y + 32, 8, 250, P.inkSoft, 'left', '400');
+      var barX = g.x + g.w - 220, barY = g.y + 15;
       text(ctx, prog.text, barX, barY + 2, 8, P.ink, SANS, 'left', '700');
       bar(ctx, barX, barY + 6, 200, 8, prog.pct, P.mustard);
       text(ctx, Math.round(prog.pct * 100) + '% complete', barX + 200, barY + 2, 7, P.inkSoft, SANS, 'right', '400');
     }
 
-    var bw = 316, bh = 250;
-    var positions = [
-      { x: g.x + 4, y: g.y + 48 },
-      { x: g.x + 4 + bw + 8, y: g.y + 48 },
-      { x: g.x + 4, y: g.y + 48 + bh + 8 },
-      { x: g.x + 4 + bw + 8, y: g.y + 48 + bh + 8 }
-    ];
+    var bg = L.beds;
+    var positions = [];
+    for (var row = 0; row < 3; row++) {
+      for (var col = 0; col < 4; col++) {
+        positions.push({
+          x: bg.x + col * (bg.w + bg.gapX),
+          y: bg.y + row * (bg.h + bg.gapY)
+        });
+      }
+    }
     state.beds.forEach(function (bed, i) {
-      drawBed(ctx, state, bed, positions[i].x, positions[i].y, bw, bh);
+      drawBed(ctx, state, bed, positions[i].x, positions[i].y, bg.w, bg.h);
     });
-    state.bedRects = positions.map(function (p) { return { x: p.x, y: p.y, w: bw, h: bh }; });
+    state.bedRects = positions.map(function (p) { return { x: p.x, y: p.y, w: bg.w, h: bg.h }; });
   }
 
   // ---- right column ----
 
-  function drawCalendar(ctx, state) {
-    var x = L.right.x, y = L.right.y, w = L.right.w, h = 182;
-    card(ctx, x, y, w, h, P.paper, '#d9c9ab');
-    var season = C.seasons[state.season];
-    text(ctx, season.name.toUpperCase() + ' · ' + season.month.toUpperCase(), x + 14, y + 22, 12, P.ink, SANS, 'left', '700');
-    text(ctx, season.note, x + 14, y + 35, 8, P.inkSoft, SANS, 'left', '400');
-    text(ctx, 'DAY ' + state.day + '/28', x + w - 14, y + 21, 10, P.rust, SANS, 'right', '700');
-    text(ctx, 'season calendar', x + w - 14, y + 33, 7, P.inkSoft, SANS, 'right', '400');
+  function arcPoint(t, ax0, ax1, ay, amp) {
+    return {
+      x: ax0 + t * (ax1 - ax0),
+      y: ay - Math.sin(Math.PI * t) * amp
+    };
+  }
 
-    var days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-    var gx = x + 14, gy = y + 50;
+  // A Year in Sungrove: 112 days on one arc, four season bands, eight fairs.
+  function drawYearArc(ctx, state, x, y, w) {
+    var ax0 = x + 16, ax1 = x + w - 16, ay = y + 66, amp = 16;
+    for (var s = 0; s < 4; s++) {
+      var t0 = s * C.daysPerSeason / C.daysPerYear;
+      var t1 = (s + 1) * C.daysPerSeason / C.daysPerYear;
+      ctx.save();
+      ctx.globalAlpha = s === state.season ? 1 : 0.34;
+      ctx.strokeStyle = C.seasons[s].accent;
+      ctx.lineWidth = s === state.season ? 8 : 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (var i = 0; i <= 16; i++) {
+        var p = arcPoint(t0 + (t1 - t0) * (i / 16), ax0, ax1, ay, amp);
+        if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+      var mid = arcPoint((t0 + t1) / 2, ax0, ax1, ay, amp);
+      text(ctx, C.seasons[s].name.toUpperCase(), mid.x, ay + 14, 6.2, s === state.season ? P.ink : P.inkSoft, SANS, 'center', '700');
+      ctx.restore();
+    }
+    // fair markers
+    C.fairs.forEach(function (fair) {
+      var abs = campaign.fairAbsDay(fair);
+      var past = abs < absDay(state);
+      var p = arcPoint((abs - 0.5) / C.daysPerYear, ax0, ax1, ay, amp);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = past ? P.rust : '#fffaf0';
+      ctx.fill();
+      ctx.strokeStyle = past ? '#8f3a27' : P.mustard;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    });
+    // today
+    var now = arcPoint((absDay(state) - 0.5) / C.daysPerYear, ax0, ax1, ay, amp);
+    ctx.beginPath();
+    ctx.arc(now.x, now.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.strokeStyle = P.ink;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  function drawCalendar(ctx, state) {
+    var x = L.right.x, y = L.right.y, w = L.right.w, h = 172;
+    card(ctx, x, y, w, h, P.paper, '#d9c9ab');
+    text(ctx, 'A YEAR IN SUNGROVE', x + 14, y + 17, 10, P.ink, SANS, 'left', '700');
+    text(ctx, 'DAY ' + absDay(state) + ' / 112', x + w - 14, y + 17, 9, P.rust, SANS, 'right', '700');
+    text(ctx, '8 FAIRS · 4 SEASONS · 28 DAYS EACH', x + 14, y + 28, 6, P.inkSoft, SANS, 'left', '700');
+
+    drawYearArc(ctx, state, x, y, w);
+
+    // the current season's month grid
+    var season = C.seasons[state.season];
+    var gx = x + 14, gy = y + 86;
     var cw = (w - 28) / 7;
-    for (var d = 0; d < 7; d++) text(ctx, days[d], gx + cw * d + cw / 2, gy + 8, 7, P.inkSoft, SANS, 'center', '700');
+    var fairDaysThis = campaign.fairsOfSeason(state.season).map(function (f) { return f.day; });
+    for (var d = 0; d < 7; d++) {
+      text(ctx, ['M', 'T', 'W', 'T', 'F', 'S', 'S'][d], gx + cw * d + cw / 2, gy + 6, 6, P.inkSoft, SANS, 'center', '700');
+    }
     for (var i = 0; i < 28; i++) {
       var col = i % 7, row = Math.floor(i / 7);
       var cx = gx + cw * col + cw / 2;
-      var cy = gy + 24 + row * 24;
+      var cy = gy + 18 + row * 12;
       var dayNo = i + 1;
       if (dayNo === state.day) {
-        ctx.beginPath();
-        ctx.arc(cx, cy, 10, 0, Math.PI * 2);
-        ctx.fillStyle = P.mustard;
-        ctx.fill();
-        text(ctx, String(dayNo), cx, cy + 3.5, 9, '#fff', SANS, 'center', '700');
+        ctx.beginPath(); ctx.arc(cx, cy - 3, 7.5, 0, Math.PI * 2);
+        ctx.fillStyle = P.mustard; ctx.fill();
+        text(ctx, String(dayNo), cx, cy, 7.6, '#fff', SANS, 'center', '700');
       } else {
-        text(ctx, String(dayNo), cx, cy + 3.5, 8.5, dayNo < state.day ? '#a5967e' : P.ink, SANS, 'center', dayNo < state.day ? '400' : '700');
+        text(ctx, String(dayNo), cx, cy, 7.2, dayNo < state.day ? '#a5967e' : P.ink, SANS, 'center', dayNo < state.day ? '400' : '700');
+      }
+      if (fairDaysThis.indexOf(dayNo) >= 0) {
+        ctx.beginPath(); ctx.arc(cx, cy - 2.6, 8.4, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(196, 85, 59, 0.16)'; ctx.fill();
+        ctx.beginPath(); ctx.arc(cx + 7.6, cy - 7.6, 2, 0, Math.PI * 2);
+        ctx.fillStyle = P.rust; ctx.fill();
       }
     }
-    text(ctx, 'TODAY · ' + C.seasons[state.season].name + ' ' + state.day, x + 14, y + h - 10, 7.5, P.inkSoft, SANS, 'left', '700');
-    text(ctx, (28 - state.day) + ' days to season end', x + w - 14, y + h - 10, 7.5, P.inkSoft, SANS, 'right', '400');
+    text(ctx, 'TODAY · ' + season.name + ' ' + state.day, x + 14, y + h - 9, 7, P.inkSoft, SANS, 'left', '700');
+    var fair = campaign.nextFair(state);
+    text(ctx, 'NEXT FAIR · ' + fair.name + ' d' + campaign.fairAbsDay(fair), x + w - 14, y + h - 9, 6.8, P.inkSoft, SANS, 'right', '400');
+  }
+
+  function drawPlanner(ctx, state) {
+    var x = L.right.x, y = L.right.y + 178, w = L.right.w, h = 110;
+    card(ctx, x, y, w, h, P.paper, '#d9c9ab');
+    text(ctx, 'SEASON PLANNER · ' + C.seasons[state.season].name.toUpperCase(), x + 14, y + 17, 10, P.ink, SANS, 'left', '700');
+    text(ctx, 'SOW NOW', x + w - 14, y + 17, 7, P.inkSoft, SANS, 'right', '700');
+
+    var sow = C.crops.filter(function (c) { return c.seasons.indexOf(state.season) >= 0; }).slice(0, 3);
+    for (var i = 0; i < sow.length; i++) {
+      var def = sow[i];
+      var cx = x + 14 + i * 118;
+      rr(ctx, cx, y + 23, 112, 38, 6);
+      ctx.fillStyle = state.selectedSeed === def.id ? '#fdf0cd' : '#f7f0df';
+      ctx.fill();
+      ctx.strokeStyle = state.selectedSeed === def.id ? P.mustard : '#e2d3b7';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      crops.drawSeedPacket(ctx, def, cx + 5, y + 27, 20, 29, false, false);
+      textFit(ctx, def.name, cx + 31, y + 37, 7.4, 76, P.ink, 'left', '700');
+      text(ctx, def.days + ' d · ' + def.kg + ' kg', cx + 31, y + 48, 6.2, P.inkSoft, SANS, 'left', '400');
+      text(ctx, 'seeds ' + (state.seeds[def.id] || 0), cx + 31, y + 57, 6, P.leafDark, SANS, 'left', '700');
+    }
+
+    var job = C.jobs[campaign.currentIndex(state)];
+    rr(ctx, x + 12, y + 66, w - 24, 19, 5);
+    ctx.fillStyle = '#f3e2b8';
+    ctx.fill();
+    textFit(ctx, 'SEASON REWARD · ' + job.name + ' — ' + job.goal.amount + ' ' + job.unit + ' · +' + job.reward + ' c', x + 20, y + 79, 6.6, w - 40, P.ink, 'left', '700');
+
+    var infested = state.beds.filter(function (b) { return b.pest; });
+    rr(ctx, x + 12, y + 89, w - 24, 16, 5);
+    ctx.fillStyle = infested.length ? '#f9e2cf' : '#edf2e2';
+    ctx.fill();
+    if (infested.length) {
+      text(ctx, 'PEST ALERT · ' + infested[0].name.split(' · ')[0] + ' — aphids under the leaves', x + 20, y + 101, 6.8, P.rust, SANS, 'left', '700');
+      rr(ctx, x + w - 76, y + 91, 58, 13, 6);
+      ctx.fillStyle = P.rust;
+      ctx.fill();
+      text(ctx, 'SPRAY 3c', x + w - 47, y + 101, 6.4, '#fff', SANS, 'center', '700');
+      state.zones = state.zones || {};
+      state.zones.spray = { x: x + w - 76, y: y + 91, w: 58, h: 13 };
+    } else {
+      text(ctx, 'NO PESTS TODAY · scarecrow ' + (beds.has(state, 'scarecrow') ? 'on watch' : 'not built'), x + 20, y + 101, 6.8, P.leafDark, SANS, 'left', '700');
+    }
   }
 
   function drawSeeds(ctx, state) {
-    var x = L.right.x, y = L.right.y + 190, w = L.right.w, h = 108;
+    var x = L.right.x, y = L.right.y + 294, w = L.right.w, h = 100;
     card(ctx, x, y, w, h, P.paper, '#d9c9ab');
-    text(ctx, 'SEED INVENTORY', x + 14, y + 18, 10, P.ink, SANS, 'left', '700');
-    // seed order button
-    rr(ctx, x + w - 104, y + 7, 90, 16, 8);
-    ctx.fillStyle = state.ui.hoverZone === 'seed-order' ? P.mustard : '#f0e3c6';
-    ctx.fill();
-    text(ctx, 'ORDER +5 · 6c', x + w - 59, y + 18, 7.2, P.ink, SANS, 'center', '700');
-    state.zones = state.zones || {};
-    state.zones['seed-order'] = { x: x + w - 104, y: y + 7, w: 90, h: 16 };
+    text(ctx, 'SEED INVENTORY', x + 14, y + 17, 10, P.ink, SANS, 'left', '700');
+    text(ctx, '24 KINDS · 5 SHOWN', x + w - 14, y + 17, 6.6, P.inkSoft, SANS, 'right', '700');
 
-    var list = campaign.stockedCrops(state).slice(0, 4);
+    var list = campaign.stockedCrops(state).slice(0, 5);
+    // always keep the packet in hand visible, even if it is out of season
+    var shown = list.map(function (d) { return d.id; });
+    if (shown.indexOf(state.selectedSeed) < 0) {
+      var sel = crops.get(state.selectedSeed);
+      if (sel) list[list.length - 1] = sel;
+    }
     for (var i = 0; i < list.length; i++) {
       var def = list[i];
-      var px = x + 14 + i * 88;
-      var py = y + 28;
+      var px = x + 12 + i * 70;
+      var py = y + 22;
       var selected = state.selectedSeed === def.id;
-      crops.drawSeedPacket(ctx, def, px, py, 76, 68, selected);
+      crops.drawSeedPacket(ctx, def, px, py, 64, 56, selected);
       var count = state.seeds[def.id] || 0;
       ctx.beginPath();
-      ctx.arc(px + 68, py + 8, 10, 0, Math.PI * 2);
+      ctx.arc(px + 56, py + 8, 9, 0, Math.PI * 2);
       ctx.fillStyle = count > 0 ? P.soilDark : '#b5422c';
       ctx.fill();
-      text(ctx, String(count), px + 68, py + 11, 8, '#fff', SANS, 'center', '700');
-      state.zones['seed-' + def.id] = { x: px, y: py, w: 76, h: 68 };
+      text(ctx, String(count), px + 56, py + 11, 7.4, '#fff', SANS, 'center', '700');
+      state.zones['seed-' + def.id] = { x: px, y: py, w: 64, h: 56 };
     }
+    text(ctx, 'the catalogue holds 24 crops in 4 seasons', x + 14, y + 94, 6.4, P.inkSoft, SANS, 'left', '400');
+    rr(ctx, x + w - 100, y + 84, 88, 14, 7);
+    ctx.fillStyle = state.ui.hoverZone === 'seed-order' ? P.mustard : '#f0e3c6';
+    ctx.fill();
+    text(ctx, 'ORDER +5 · 6c', x + w - 56, y + 94, 6.4, P.ink, SANS, 'center', '700');
+    state.zones['seed-order'] = { x: x + w - 100, y: y + 84, w: 88, h: 14 };
   }
 
   function drawHarvest(ctx, state) {
-    var x = L.right.x, y = L.right.y + 306, w = L.right.w, h = 82;
+    var x = L.right.x, y = L.right.y + 400, w = L.right.w, h = 84;
     card(ctx, x, y, w, h, P.paper, '#d9c9ab');
-    iconBasket(ctx, x + 24, y + 34, 28);
-    text(ctx, 'HARVEST INVENTORY', x + 46, y + 20, 10, P.ink, SANS, 'left', '700');
-    text(ctx, state.harvestKg.toFixed(1) + ' kg in the store', x + 46, y + 31, 7, P.inkSoft, SANS, 'left', '400');
+    iconBasket(ctx, x + 22, y + 26, 26);
+    text(ctx, 'HARVEST INVENTORY', x + 44, y + 19, 10, P.ink, SANS, 'left', '700');
+    text(ctx, state.harvestKg.toFixed(1) + ' kg in the store', x + 44, y + 30, 6.8, P.inkSoft, SANS, 'left', '400');
     var ids = Object.keys(state.harvested);
     if (!ids.length) {
-      text(ctx, 'Nothing lifted yet — pick a ripe bed with the basket.', x + 14, y + 60, 8, P.inkSoft, SANS, 'left', '400');
+      text(ctx, 'Nothing lifted yet — pick a ripe bed with the basket.', x + 14, y + 58, 7.2, P.inkSoft, SANS, 'left', '400');
       return;
     }
     ids = ids.slice(0, 5);
     for (var i = 0; i < ids.length; i++) {
       var def = crops.get(ids[i]);
-      var cx = x + 14 + i * 72;
-      rr(ctx, cx, y + 42, 66, 32, 6);
+      var cx = x + 12 + i * 70;
+      rr(ctx, cx, y + 38, 64, 38, 6);
       ctx.fillStyle = '#f1e6cd';
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(cx + 15, y + 58, 8, 0, Math.PI * 2);
+      ctx.arc(cx + 12, y + 50, 7.5, 0, Math.PI * 2);
       ctx.fillStyle = def.color;
       ctx.fill();
-      text(ctx, def.name.split(' ')[0], cx + 27, y + 54, 6.6, P.ink, SANS, 'left', '700');
-      text(ctx, state.harvested[ids[i]] + ' kg', cx + 27, y + 66, 8, P.ink, SANS, 'left', '700');
+      var shortName = def.name.indexOf(' ') > 0 ? def.name.split(' ').pop() : def.name;
+      textFit(ctx, shortName, cx + 23, y + 50, 6.2, 38, P.ink, 'left', '700');
+      text(ctx, state.harvested[ids[i]] + ' kg', cx + 23, y + 61, 7, P.ink, SANS, 'left', '700');
+      text(ctx, def.price + 'c', cx + 58, y + 72, 5.6, P.inkSoft, SANS, 'right', '400');
     }
   }
 
   function drawWeather(ctx, state) {
-    var x = L.right.x, y = L.right.y + 396, w = L.right.w, h = 90;
+    var x = L.right.x, y = L.right.y + 490, w = L.right.w, h = 56;
     card(ctx, x, y, w, h, P.paper, '#d9c9ab');
-    text(ctx, 'WEATHER · 3 DAYS', x + 14, y + 18, 10, P.ink, SANS, 'left', '700');
-    text(ctx, 'rain fills the tank', x + w - 14, y + 18, 7, P.inkSoft, SANS, 'right', '400');
+    text(ctx, 'WEATHER · 3 DAYS', x + 14, y + 15, 8.4, P.ink, SANS, 'left', '700');
+    text(ctx, 'rain fills the tank', x + w - 14, y + 15, 6.2, P.inkSoft, SANS, 'right', '400');
     for (var i = 0; i < 3; i++) {
       var d = state.weather[i];
       var cx = x + 12 + i * 120;
-      rr(ctx, cx, y + 26, 112, 56, 7);
+      rr(ctx, cx, y + 21, 112, 30, 6);
       ctx.fillStyle = i === 0 ? '#f6e9c8' : '#f7f1e3';
       ctx.fill();
       if (i === 0) {
         ctx.strokeStyle = P.mustard;
-        ctx.lineWidth = 2;
-        rr(ctx, cx, y + 26, 112, 56, 7);
+        ctx.lineWidth = 1.6;
+        rr(ctx, cx, y + 21, 112, 30, 6);
         ctx.stroke();
       }
-      weather.iconPath(ctx, d.icon, cx + 22, y + 46, 26, i === 0 ? P.mustard : P.inkSoft);
-      text(ctx, i === 0 ? 'TODAY' : i === 1 ? 'TOMORROW' : 'NEXT', cx + 42, y + 38, 6, P.inkSoft, SANS, 'left', '700');
-      text(ctx, d.label, cx + 42, y + 49, 9, P.ink, SANS, 'left', '700');
-      text(ctx, d.high + '°/' + d.low + '°', cx + 42, y + 63, 8, P.inkSoft, SANS, 'left', '400');
-      text(ctx, d.rain ? '+rain' : 'evap ' + d.evap, cx + 102, y + 75, 6.2, P.water, SANS, 'right', '700');
-    }
-  }
-
-  function drawPest(ctx, state) {
-    var x = L.right.x, y = L.right.y + 494, w = L.right.w, h = 52;
-    var infested = state.beds.filter(function (b) { return b.pest; });
-    card(ctx, x, y, w, h, infested.length ? '#f9e2cf' : '#edf2e2', infested.length ? '#d9a273' : '#c2d3b0');
-    ctx.beginPath();
-    ctx.arc(x + 22, y + 24, 12, 0, Math.PI * 2);
-    ctx.fillStyle = infested.length ? P.rust : P.leaf;
-    ctx.fill();
-    if (infested.length) {
-      ctx.fillStyle = '#fff';
-      ctx.beginPath();
-      ctx.arc(x + 22, y + 24, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      for (var i = 0; i < 3; i++) {
-        ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(x + 18 + i * 4, y + 18);
-        ctx.lineTo(x + 15 + i * 4, y + 14);
-        ctx.stroke();
-      }
-    } else {
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(x + 16, y + 24);
-      ctx.lineTo(x + 20, y + 29);
-      ctx.lineTo(x + 28, y + 18);
-      ctx.stroke();
-    }
-    if (infested.length) {
-      text(ctx, 'PEST ALERT · ' + infested[0].name.split(' · ')[0], x + 42, y + 20, 9, P.rust, SANS, 'left', '700');
-      text(ctx, 'Aphids under the leaves — spray before the morning.', x + 42, y + 32, 7.2, P.ink, SANS, 'left', '400');
-      rr(ctx, x + w - 66, y + 14, 56, 24, 12);
-      ctx.fillStyle = P.rust;
-      ctx.fill();
-      text(ctx, 'SPRAY 3c', x + w - 38, y + 30, 7.5, '#fff', SANS, 'center', '700');
-      state.zones = state.zones || {};
-      state.zones.spray = { x: x + w - 66, y: y + 14, w: 56, h: 24 };
-    } else {
-      text(ctx, 'NO PESTS TODAY', x + 42, y + 22, 9, P.leafDark, SANS, 'left', '700');
-      text(ctx, 'Scarecrow on watch · ' + (beds.has(state, 'scarecrow') ? 'pests half as likely' : 'build one in the shop'), x + 42, y + 35, 7.2, P.inkSoft, SANS, 'left', '400');
+      weather.iconPath(ctx, d.icon, cx + 16, y + 36, 17, i === 0 ? P.mustard : P.inkSoft);
+      text(ctx, (i === 0 ? 'TODAY ' : i === 1 ? 'TOMORROW ' : 'NEXT ') + d.label, cx + 31, y + 33, 6.2, P.inkSoft, SANS, 'left', '700');
+      text(ctx, d.high + '°/' + d.low + '°  ' + (d.rain ? '+rain' : 'evap ' + d.evap), cx + 31, y + 45, 7, P.ink, SANS, 'left', '700');
     }
   }
 
   function drawTelemetry(ctx, state) {
-    var x = L.right.x, y = L.right.y + 554, w = L.right.w, h = 30;
+    var x = L.right.x, y = L.right.y + 552, w = L.right.w, h = 32;
     rr(ctx, x, y, w, h, 6);
     ctx.fillStyle = '#3f2c1f';
     ctx.fill();
+    var carry = state.carry || { water: 0, soil: 0 };
+    text(ctx, 'CARRIED: water ' + carry.water + ' L · soil ' + carry.soil + '%', x + 12, y + 13, 7.2, '#f6d27b', SANS, 'left', '700');
     var parts = [
-      'DAY ' + state.day + '/28',
+      'DAY ' + absDay(state) + '/112',
       'TANK ' + Math.round(state.tank) + '/' + state.tankMax + ' L',
+      'USED ' + Math.round(state.waterUsed) + ' L',
       'COMPOST ' + Math.round(state.compost) + ' kg',
-      'WATER USED ' + Math.round(state.waterUsed) + ' L',
       'WILTED ' + state.wilted
     ];
-    text(ctx, parts.join('   ·   '), x + 12, y + 19, 7.4, '#f3e6c8', SANS, 'left', '700');
+    text(ctx, parts.join('  ·  '), x + 12, y + 25, 6.4, '#f3e6c8', SANS, 'left', '700');
   }
 
   // ---- toolbar ----
@@ -958,76 +956,202 @@
     ctx.fillRect(0, 0, 1280, 720);
   }
 
+  // A little market stall: striped awning, two posts, a trestle of produce and
+  // a prize rosette — the fair, drawn rather than written down.
+  function drawStall(ctx, x, y, w, h, fair) {
+    ctx.save();
+    // posts behind the counter
+    ctx.fillStyle = '#8a6444';
+    ctx.fillRect(x + 6, y + 16, 4, h - 26);
+    ctx.fillRect(x + w - 10, y + 16, 4, h - 26);
+    // back board
+    rr(ctx, x + 3, y + 24, w - 6, h - 44, 3);
+    ctx.fillStyle = '#f6ebd2'; ctx.fill();
+    ctx.strokeStyle = '#d9c4a0'; ctx.lineWidth = 1; ctx.stroke();
+    // awning shadow, counter and trestle legs
+    ctx.fillStyle = 'rgba(90, 65, 40, 0.10)';
+    ctx.fillRect(x + 4, y + 18, w - 8, 5);
+    ctx.fillStyle = '#8a6444';
+    ctx.fillRect(x + 2, y + h - 32, w - 4, 9);
+    ctx.fillStyle = '#a87c50';
+    ctx.fillRect(x + 2, y + h - 32, w - 4, 2);
+    ctx.fillRect(x + 16, y + h - 23, 3, 16);
+    ctx.fillRect(x + w - 20, y + h - 23, 3, 16);
+    // striped awning with a scalloped hem
+    var stripes = 6, sw = w / stripes;
+    for (var i = 0; i < stripes; i++) {
+      ctx.fillStyle = i % 2 ? '#f6eedd' : P.mustard;
+      ctx.fillRect(x + i * sw, y + 2, sw + 0.5, 15);
+      ctx.beginPath();
+      ctx.arc(x + i * sw + sw / 2, y + 17, sw / 2, 0, Math.PI);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#c99a35';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, y + 2); ctx.lineTo(x + w, y + 2); ctx.stroke();
+    // jars and pumpkins on the counter
+    rr(ctx, x + 18, y + h - 48, 11, 16, 2);
+    ctx.fillStyle = '#e9dfc2'; ctx.fill();
+    ctx.strokeStyle = '#b9a88a'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = P.rust; ctx.fillRect(x + 19, y + h - 54, 9, 7);
+    var c = crops.get(fair && fair.crop ? fair.crop : 'pumpkin');
+    ctx.beginPath(); ctx.ellipse(x + 52, y + h - 38, 15, 11, 0, 0, Math.PI * 2);
+    ctx.fillStyle = c ? c.color : '#d98b2b'; ctx.fill();
+    ctx.strokeStyle = 'rgba(110, 70, 20, 0.35)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.ellipse(x + 52, y + h - 38, 6, 10, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#6b5a2e'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x + 52, y + h - 49); ctx.lineTo(x + 54, y + h - 55); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + 82, y + h - 38, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#c4553b'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 94, y + h - 38, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#8fb56b'; ctx.fill();
+    // prize rosette pinned to the awning
+    var rx = x + w - 22, ry = y + 24;
+    ctx.fillStyle = P.rust;
+    ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 7, ry + 18); ctx.lineTo(rx + 1, ry + 13); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx + 8, ry + 18); ctx.lineTo(rx, ry + 13); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.arc(rx, ry, 7.5, 0, Math.PI * 2);
+    ctx.fillStyle = P.mustard; ctx.fill();
+    ctx.strokeStyle = '#b5821f'; ctx.lineWidth = 1.4; ctx.stroke();
+    text(ctx, '1', rx, ry + 3, 7, P.ink, SANS, 'center', '700');
+    ctx.restore();
+  }
+
   function drawResult(ctx, state) {
     var r = state.result;
     if (!r) return;
     dim(ctx);
-    var x = 248, y = 84, w = 784, h = 552;
+    var x = 176, y = 54, w = 928, h = 612;
     card(ctx, x, y, w, h, P.paper, '#c9a86f');
     // header
-    rr(ctx, x, y, w, 78, 10);
+    rr(ctx, x, y, w, 74, 10);
     ctx.fillStyle = P.leaf;
     ctx.fill();
-    text(ctx, 'JOB COMPLETE', x + 24, y + 26, 9, '#dfeccf', SANS, 'left', '700');
-    text(ctx, r.job.name, x + 24, y + 54, 26, '#fff', SERIF, 'left', '700');
-    text(ctx, 'Season ' + (r.season + 1) + ' · day ' + r.day + ' · +' + r.reward + ' coins', x + 24, y + 70, 8.5, '#e8f1da', SANS, 'left', '700');
-    for (var s = 0; s < 3; s++) star(ctx, x + w - 140 + s * 38, y + 40, 15, s < r.stars, '#ffd76a');
+    text(ctx, 'JOB COMPLETE', x + 24, y + 22, 9, '#dfeccf', SANS, 'left', '700');
+    text(ctx, r.job.name, x + 24, y + 50, 26, '#fff', SERIF, 'left', '700');
+    text(ctx, 'Season ' + (r.season + 1) + ' · day ' + absDay(state) + ' of 112 · +' + r.reward + ' coins', x + 24, y + 66, 8.5, '#e8f1da', SANS, 'left', '700');
+    for (var s = 0; s < 3; s++) star(ctx, x + w - 140 + s * 38, y + 36, 15, s < r.stars, '#ffd76a');
 
     // score breakdown
-    text(ctx, 'SCORE BREAKDOWN', x + 24, y + 104, 9, P.inkSoft, SANS, 'left', '700');
-    text(ctx, 'kept on the campaign map', x + 300, y + 104, 7, P.inkSoft, SANS, 'left', '400');
+    text(ctx, 'SCORE BREAKDOWN', x + 24, y + 96, 9, P.inkSoft, SANS, 'left', '700');
+    text(ctx, 'kept on the campaign map', x + 300, y + 96, 7, P.inkSoft, SANS, 'left', '400');
     var rows = r.breakdown.rows;
     for (var i = 0; i < rows.length; i++) {
-      var ry = y + 118 + i * 38;
-      rr(ctx, x + 24, ry, 430, 32, 5);
+      var ry = y + 108 + i * 34;
+      rr(ctx, x + 24, ry, 444, 29, 5);
       ctx.fillStyle = i % 2 ? '#f7f0df' : '#f2e9d4';
       ctx.fill();
-      text(ctx, rows[i].label, x + 36, ry + 20, 10, P.ink, SANS, 'left', '700');
-      text(ctx, rows[i].note, x + 230, ry + 20, 8, P.inkSoft, SANS, 'left', '400');
-      text(ctx, '+' + rows[i].value, x + 440, ry + 21, 13, P.leafDark, SANS, 'right', '700');
+      text(ctx, rows[i].label, x + 34, ry + 19, 9.5, P.ink, SANS, 'left', '700');
+      text(ctx, rows[i].note, x + 224, ry + 19, 7.6, P.inkSoft, SANS, 'left', '400');
+      text(ctx, '+' + rows[i].value, x + 454, ry + 20, 12.5, P.leafDark, SANS, 'right', '700');
     }
-    rr(ctx, x + 24, y + 278, 430, 40, 6);
+    rr(ctx, x + 24, y + 252, 444, 38, 6);
     ctx.fillStyle = '#f3e2b8';
     ctx.fill();
-    text(ctx, 'TOTAL', x + 36, y + 303, 11, P.ink, SANS, 'left', '700');
-    text(ctx, r.breakdown.total + ' pts', x + 442, y + 305, 20, P.ink, SERIF, 'right', '700');
+    text(ctx, 'TOTAL', x + 34, y + 276, 11, P.ink, SANS, 'left', '700');
+    text(ctx, r.breakdown.total + ' pts', x + 456, y + 278, 19, P.ink, SERIF, 'right', '700');
 
     // next job unlocked
-    rr(ctx, x + 24, y + 330, 430, 62, 7);
+    rr(ctx, x + 24, y + 300, 444, 56, 7);
     ctx.fillStyle = '#edf2e2';
     ctx.fill();
     ctx.strokeStyle = '#b9cf9e';
     ctx.lineWidth = 1.4;
     ctx.stroke();
-    text(ctx, r.next ? 'NEXT JOB UNLOCKED' : 'THE SEASONS ARE YOURS', x + 36, y + 348, 7.5, P.leafDark, SANS, 'left', '700');
-    text(ctx, r.next ? r.next.name : 'Seed Swap complete', x + 36, y + 366, 13, P.ink, SERIF, 'left', '700');
-    text(ctx, r.next ? 'Season ' + (r.next.season + 1) + ' · ' + C.seasons[r.next.season].name + ' · target ' + r.next.goal.amount + ' ' + r.next.unit : 'All 14 jobs cleared.', x + 36, y + 381, 7.5, P.inkSoft, SANS, 'left', '400');
+    text(ctx, r.next ? 'NEXT JOB UNLOCKED' : 'THE SEASONS ARE YOURS', x + 34, y + 316, 7.2, P.leafDark, SANS, 'left', '700');
+    text(ctx, r.next ? r.next.name : 'Seed Swap complete', x + 34, y + 334, 12.5, P.ink, SERIF, 'left', '700');
+    text(ctx, r.next ? 'Season ' + (r.next.season + 1) + ' · ' + C.seasons[r.next.season].name + ' · target ' + r.next.goal.amount + ' ' + r.next.unit : 'All 14 jobs cleared.', x + 34, y + 348, 7.2, P.inkSoft, SANS, 'left', '400');
 
     // try history
-    text(ctx, 'RECENT TRIES', x + 24, y + 418, 8, P.inkSoft, SANS, 'left', '700');
+    text(ctx, 'RECENT TRIES', x + 24, y + 380, 8, P.inkSoft, SANS, 'left', '700');
     var hist = state.tries.slice(0, 3);
     if (!hist.length) hist = [{ job: r.job.name, stars: r.stars, score: r.breakdown.total, day: r.day, season: r.season }];
     for (var t = 0; t < hist.length; t++) {
-      var hy = y + 428 + t * 26;
-      text(ctx, hist[t].job, x + 24, hy + 11, 8, P.ink, SANS, 'left', '700');
-      text(ctx, 'S' + (hist[t].season + 1) + ' d' + hist[t].day, x + 208, hy + 11, 7, P.inkSoft, SANS, 'left', '400');
-      text(ctx, '★'.repeat(hist[t].stars) + '☆'.repeat(3 - hist[t].stars), x + 268, hy + 11, 8, P.mustard, SANS, 'left', '400');
-      text(ctx, hist[t].score + ' pts', x + 350, hy + 11, 8, P.ink, SANS, 'right', '700');
+      var hy = y + 390 + t * 24;
+      text(ctx, hist[t].job, x + 24, hy + 11, 7.8, P.ink, SANS, 'left', '700');
+      text(ctx, 'S' + (hist[t].season + 1) + ' d' + hist[t].day, x + 200, hy + 11, 6.8, P.inkSoft, SANS, 'left', '400');
+      text(ctx, '★'.repeat(hist[t].stars) + '☆'.repeat(3 - hist[t].stars), x + 258, hy + 11, 7.8, P.mustard, SANS, 'left', '400');
+      text(ctx, hist[t].score + ' pts', x + 350, hy + 11, 7.8, P.ink, SANS, 'right', '700');
       ctx.fillStyle = '#e7dcc4';
-      ctx.fillRect(x + 24, hy + 19, 430, 1);
+      ctx.fillRect(x + 24, hy + 19, 444, 1);
     }
 
+    // the eight fairs of the year, two per season
+    drawFairStrip(ctx, x + 24, y + 500, 444, state);
+
     // replay inset
-    drawReplay(ctx, x + w - 326, y + 104, 302, 210, state, r);
+    drawReplay(ctx, x + 492, y + 88, 412, 196, state, r);
+
+    // fair results with a stall
+    drawFairCard(ctx, x + 492, y + 296, 412, 196, state);
 
     // continue
-    rr(ctx, x + w - 326, y + h - 196, 302, 38, 8);
+    rr(ctx, x + 492, y + h - 68, 412, 40, 8);
     ctx.fillStyle = P.mustard;
     ctx.fill();
-    text(ctx, 'CONTINUE  [Enter]', x + w - 175, y + h - 172, 11, P.ink, SANS, 'center', '700');
-    text(ctx, 'more jobs wait on the map', x + w - 175, y + h - 166 + 18, 7, P.inkSoft, SANS, 'center', '400');
+    text(ctx, 'CONTINUE  [Enter]', x + 698, y + h - 43, 11, P.ink, SANS, 'center', '700');
     state.zones = state.zones || {};
-    state.zones['result-continue'] = { x: x + w - 326, y: y + h - 196, w: 302, h: 38 };
+    state.zones['result-continue'] = { x: x + 492, y: y + h - 68, w: 412, h: 40 };
+  }
+
+  function drawFairStrip(ctx, x, y, w, state) {
+    text(ctx, 'THE EIGHT FAIRS OF THE YEAR', x, y, 8, P.inkSoft, SANS, 'left', '700');
+    var now = absDay(state);
+    for (var i = 0; i < C.fairs.length; i++) {
+      var f = C.fairs[i];
+      var cx = x + (i % 4) * 112;
+      var cy = y + 10 + Math.floor(i / 4) * 50;
+      var abs = campaign.fairAbsDay(f);
+      var past = abs < now;
+      var isNext = campaign.nextFair(state) === f;
+      rr(ctx, cx, cy, 106, 44, 6);
+      ctx.fillStyle = past ? '#edf2e2' : isNext ? '#fdf0cd' : '#f7f0df';
+      ctx.fill();
+      ctx.strokeStyle = isNext ? P.mustard : past ? '#b9cf9e' : '#e2d3b7';
+      ctx.lineWidth = isNext ? 1.8 : 1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx + 9, cy + 11, 3.4, 0, Math.PI * 2);
+      ctx.fillStyle = C.seasons[f.season].accent;
+      ctx.fill();
+      textFit(ctx, f.name, cx + 16, cy + 14, 6.8, 84, P.ink, 'left', '700');
+      text(ctx, C.seasons[f.season].name + ' · day ' + abs, cx + 7, cy + 27, 5.8, P.inkSoft, SANS, 'left', '400');
+      text(ctx, past ? 'attended' : isNext ? 'next up' : 'ahead', cx + 7, cy + 38, 5.8, past ? P.leafDark : isNext ? P.rust : P.inkSoft, SANS, 'left', '700');
+    }
+  }
+
+  function drawFairCard(ctx, x, y, w, h, state) {
+    var fairs = state.fairs && state.fairs.results ? state.fairs.results : [];
+    rr(ctx, x, y, w, h, 8);
+    ctx.fillStyle = '#f7f0df';
+    ctx.fill();
+    ctx.strokeStyle = '#dccbaa';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    text(ctx, 'SEASON FAIRS', x + 14, y + 18, 8.5, P.inkSoft, SANS, 'left', '700');
+    var attended = C.fairs.filter(function (f) { return campaign.fairAbsDay(f) < absDay(state); }).length;
+    var ribbons = state.fairs && state.fairs.ribbons ? state.fairs.ribbons : 0;
+    text(ctx, attended + ' OF 8 ATTENDED · ' + ribbons + ' RIBBONS', x + w - 14, y + 18, 6.4, P.inkSoft, SANS, 'right', '700');
+    var fair = fairs.length ? fairs[0] : null;
+    drawStall(ctx, x + 12, y + 26, 128, 94, fair);
+    if (!fairs.length) {
+      text(ctx, 'No fair yet this season.', x + 152, y + 50, 8, P.inkSoft, SANS, 'left', '400');
+      return;
+    }
+    for (var i = 0; i < Math.min(3, fairs.length); i++) {
+      var f = fairs[i];
+      var ry = y + 34 + i * 38;
+      var def = crops.get(f.crop);
+      textFit(ctx, f.name + ' · day ' + campaign.fairAbsDay({ season: f.season, day: f.day }), x + 152, ry + 10, 7.4, 250, P.ink, 'left', '700');
+      ctx.beginPath();
+      ctx.arc(x + 160, ry + 22, 6, 0, Math.PI * 2);
+      ctx.fillStyle = def ? def.color : P.mustard;
+      ctx.fill();
+      text(ctx, ['', '1st', '2nd', '3rd'][f.place] + ' · ' + (def ? def.name : 'crop') + ' ' + f.kg.toFixed(1) + ' kg', x + 170, ry + 25, 6.8, P.inkSoft, SANS, 'left', '400');
+      text(ctx, f.prize, x + w - 14, ry + 18, 7, P.leafDark, SANS, 'right', '700');
+      ctx.fillStyle = '#e7dcc4';
+      ctx.fillRect(x + 152, ry + 31, w - 166, 1);
+    }
   }
 
   function drawReplay(ctx, x, y, w, h, state, result) {
@@ -1048,35 +1172,35 @@
     rr(ctx, x + 12, y + 26, w - 24, h - 66, 5);
     ctx.clip();
     ctx.fillStyle = '#b7cc9c';
-    ctx.fillRect(x + 12, y + 26, w - 24, 50);
+    ctx.fillRect(x + 12, y + 26, w - 24, 44);
     ctx.fillStyle = '#6b4a32';
-    ctx.fillRect(x + 12, y + h - 96, w - 24, 34);
+    ctx.fillRect(x + 12, y + h - 92, w - 24, 30);
     var pc = r.replay.crop || 'pumpkin';
-    crops.drawCrop(ctx, pc, x + w / 2, y + h - 62, 94, 1, { sway: 0 });
+    crops.drawCrop(ctx, pc, x + w / 2, y + h - 62, 86, 1, { sway: 0 });
     ctx.fillStyle = '#c9a97c';
-    rr(ctx, x + w / 2 - 78, y + h - 96, 48, 16, 8);
+    rr(ctx, x + w / 2 - 72, y + h - 92, 44, 15, 8);
     ctx.fill();
-    rr(ctx, x + w / 2 + 30, y + h - 96, 48, 16, 8);
+    rr(ctx, x + w / 2 + 28, y + h - 92, 44, 15, 8);
     ctx.fill();
     ctx.strokeStyle = '#8a6444';
     ctx.lineWidth = 2;
     for (var hh = 0; hh < 3; hh++) {
       ctx.beginPath();
-      ctx.moveTo(x + w / 2 - 70 + hh * 10, y + h - 94);
-      ctx.lineTo(x + w / 2 - 66 + hh * 10, y + h - 84);
+      ctx.moveTo(x + w / 2 - 64 + hh * 9, y + h - 90);
+      ctx.lineTo(x + w / 2 - 60 + hh * 9, y + h - 81);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(x + w / 2 + 36 + hh * 10, y + h - 94);
-      ctx.lineTo(x + w / 2 + 40 + hh * 10, y + h - 84);
+      ctx.moveTo(x + w / 2 + 34 + hh * 9, y + h - 90);
+      ctx.lineTo(x + w / 2 + 38 + hh * 9, y + h - 81);
       ctx.stroke();
     }
-    text(ctx, 'the giant comes free', x + 18, y + 46, 7.5, '#3e6634', SANS, 'left', '700');
+    text(ctx, 'the giant comes free', x + 18, y + 44, 7.4, '#3e6634', SANS, 'left', '700');
     ctx.restore();
     ctx.strokeStyle = 'rgba(42,29,19,0.6)';
     ctx.lineWidth = 2;
     ctx.strokeRect(x + 12, y + 26, w - 24, h - 66);
     // scrubber
-    var sx = x + 14, sw = w - 46, sy = y + h - 30;
+    var sx = x + 14, sw = w - 46, sy = y + h - 28;
     ctx.fillStyle = '#5b412c';
     ctx.fillRect(sx, sy, sw, 3);
     ctx.fillStyle = P.mustard;
@@ -1087,7 +1211,7 @@
     ctx.fill();
     text(ctx, '0:00', sx, sy + 14, 6.5, '#c9b79a', SANS, 'left', '400');
     text(ctx, '0:03', sx + sw, sy + 14, 6.5, '#c9b79a', SANS, 'right', '400');
-    text(ctx, (r.replay.kg || 9.8).toFixed(1) + ' kg lifted', x + w - 14, y + 46, 7, '#3e6634', SANS, 'right', '700');
+    text(ctx, (r.replay.kg || 9.8).toFixed(1) + ' kg lifted', x + w - 14, y + 44, 7, '#3e6634', SANS, 'right', '700');
   }
 
   function drawShop(ctx, state) {
@@ -1136,7 +1260,7 @@
     var x = 300, y = 138, w = 680, h = 444;
     card(ctx, x, y, w, h, P.paper, '#c9a86f');
     text(ctx, 'SAVED LAYOUTS', x + 24, y + 34, 20, P.ink, SERIF, 'left', '700');
-    text(ctx, 'LOAD A PLANNED BED SET INTO EMPTY BEDS', x + 24, y + 50, 8, P.inkSoft, SANS, 'left', '700');
+    text(ctx, 'LOAD A PLANNED 12-BED SET INTO EMPTY BEDS', x + 24, y + 50, 8, P.inkSoft, SANS, 'left', '700');
     text(ctx, '[L] to close', x + w - 24, y + 34, 7, P.inkSoft, SANS, 'right', '400');
     for (var i = 0; i < C.layouts.length; i++) {
       var lay = C.layouts[i];
@@ -1147,19 +1271,20 @@
       ctx.strokeStyle = '#dccbaa';
       ctx.lineWidth = 1.2;
       ctx.stroke();
-      text(ctx, lay.name, x + 40, ly + 26, 14, P.ink, SERIF, 'left', '700');
-      text(ctx, i === 0 ? 'quick spring successions' : i === 1 ? 'the high-value bed plan' : 'flowers and herbs for the bees', x + 40, ly + 41, 7.5, P.inkSoft, SANS, 'left', '400');
-      for (var b = 0; b < 4; b++) {
+      text(ctx, lay.name, x + 40, ly + 20, 13, P.ink, SERIF, 'left', '700');
+      text(ctx, i === 0 ? 'quick spring successions across twelve beds' : i === 1 ? 'the high-value bed plan' : 'flowers and herbs for the bees', x + 40, ly + 33, 7, P.inkSoft, SANS, 'left', '400');
+      for (var b = 0; b < 12; b++) {
         var def = crops.get(lay.beds[b]);
-        var bx = x + 40 + b * 92;
-        rr(ctx, bx, ly + 48, 84, 34, 5);
+        var bx = x + 40 + (b % 6) * 84;
+        var by = ly + 40 + Math.floor(b / 6) * 24;
+        rr(ctx, bx, by, 78, 20, 4);
         ctx.fillStyle = '#efe4ca';
         ctx.fill();
         ctx.beginPath();
-        ctx.arc(bx + 14, ly + 65, 7, 0, Math.PI * 2);
+        ctx.arc(bx + 9, by + 10, 5, 0, Math.PI * 2);
         ctx.fillStyle = def.color;
         ctx.fill();
-        text(ctx, def.name, bx + 25, ly + 69, 7, P.ink, SANS, 'left', '700');
+        textFit(ctx, def.name, bx + 17, by + 13, 6.2, 58, P.ink, 'left', '700');
       }
       rr(ctx, x + w - 130, ly + 28, 90, 36, 8);
       ctx.fillStyle = P.mustard;
@@ -1181,6 +1306,25 @@
     return match || chosen;
   }
 
+  function stageBands(days) {
+    var fracs = [0, 0.12, 0.3, 0.62, 0.86, 1];
+    var edges = fracs.map(function (f) { return Math.round(days * f); });
+    for (var i = 1; i < edges.length; i++) {
+      if (edges[i] <= edges[i - 1]) edges[i] = edges[i - 1] + 1;
+    }
+    var out = [];
+    for (var b = 0; b < 5; b++) {
+      var from = edges[b], to = edges[b + 1];
+      out.push({
+        p: crops.marks[b],
+        key: crops.order[b],
+        day: from === to ? 'Day ' + to : 'Day ' + from + '–' + to,
+        span: to - from
+      });
+    }
+    return out;
+  }
+
   function drawGrowthDiary(ctx, state) {
     var g = L.garden;
     dim(ctx);
@@ -1190,44 +1334,38 @@
     var def = crops.get(bed.crop || 'tomato');
     text(ctx, 'GROWTH DIARY · ' + def.name.toUpperCase(), x + 20, y + 30, 18, P.ink, SERIF, 'left', '700');
     text(ctx, 'BED ' + (bed.index + 1) + ' · ' + Math.round(bed.growth) + '% · ' + crops.stageName(bed.growth / 100).toUpperCase(), x + 20, y + 46, 8, P.inkSoft, SANS, 'left', '700');
-    text(ctx, 'growth ×' + state.weather[0].growth.toFixed(2) + ' today', x + w - 20, y + 30, 8, P.inkSoft, SANS, 'right', '400');
-    text(ctx, '[G] to close', x + w - 20, y + 44, 7, P.inkSoft, SANS, 'right', '400');
+    text(ctx, '24 CROPS × 5 STAGES', x + w - 20, y + 30, 8, P.leafDark, SANS, 'right', '700');
+    text(ctx, 'growth ×' + state.weather[0].growth.toFixed(2) + ' today · [G] to close', x + w - 20, y + 44, 7, P.inkSoft, SANS, 'right', '400');
 
-    var marks = [0.12, 0.45, 0.78, 1];
-    var b1 = Math.max(1, Math.round(def.days * marks[0]));
-    var b2 = Math.max(b1, Math.round(def.days * marks[1]));
-    var b3 = Math.max(b2, Math.round(def.days * marks[2]));
-    var edges = [0, b1, b2, b3, def.days];
-    var stages = ['sprout', 'growing', 'flowering', 'ripe'].map(function (key, i) {
-      var from = edges[i], to = edges[i + 1];
-      return { key: key, p: marks[i], span: to - from, day: from === to ? 'Day ' + to : 'Day ' + from + '–' + to };
-    });
-    for (var i = 0; i < 4; i++) {
-      var sx = x + 22 + i * 150;
-      var sy = y + 74;
-      rr(ctx, sx, sy, 138, 300, 8);
-      ctx.fillStyle = i === crops.stageIndex(bed.growth / 100) ? '#fdf0cd' : '#f7f0df';
+    var stages = stageBands(def.days);
+    var active = crops.stageIndex(bed.growth / 100);
+    for (var i = 0; i < 5; i++) {
+      var sx = x + 20 + i * 120;
+      var sy = y + 66;
+      rr(ctx, sx, sy, 112, 292, 8);
+      ctx.fillStyle = i === active ? '#fdf0cd' : '#f7f0df';
       ctx.fill();
-      ctx.strokeStyle = i === crops.stageIndex(bed.growth / 100) ? P.mustard : '#e2d3b7';
-      ctx.lineWidth = i === crops.stageIndex(bed.growth / 100) ? 2.4 : 1.2;
+      ctx.strokeStyle = i === active ? P.mustard : '#e2d3b7';
+      ctx.lineWidth = i === active ? 2.4 : 1.2;
       ctx.stroke();
-      text(ctx, stages[i].key.toUpperCase(), sx + 12, sy + 20, 8, P.inkSoft, SANS, 'left', '700');
+      text(ctx, stages[i].key.toUpperCase(), sx + 10, sy + 18, 7.4, P.inkSoft, SANS, 'left', '700');
       ctx.save();
       ctx.beginPath();
-      rr(ctx, sx + 8, sy + 28, 122, 224, 5);
+      rr(ctx, sx + 6, sy + 24, 100, 218, 5);
       ctx.clip();
       ctx.fillStyle = '#6b4a32';
-      ctx.fillRect(sx + 8, sy + 230, 122, 24);
-      crops.drawCrop(ctx, def.id, sx + 69, sy + 230, 120, stages[i].p, { sway: 0 });
+      ctx.fillRect(sx + 6, sy + 222, 100, 20);
+      crops.drawCrop(ctx, def.id, sx + 56, sy + 222, 158, stages[i].p, { sway: 0 });
       ctx.restore();
-      text(ctx, stages[i].day, sx + 69, sy + 272, 9, P.ink, SANS, 'center', '700');
-      text(ctx, stages[i].span + (stages[i].span === 1 ? ' day' : ' days'), sx + 69, sy + 286, 7.5, P.inkSoft, SANS, 'center', '400');
+      text(ctx, stages[i].day, sx + 56, sy + 264, 8.4, P.ink, SANS, 'center', '700');
+      text(ctx, stages[i].span + (stages[i].span === 1 ? ' day' : ' days'), sx + 56, sy + 278, 7, P.inkSoft, SANS, 'center', '400');
     }
+
     // timeline
-    var tx = x + 30, tw = w - 60, ty = y + 408;
+    var tx = x + 30, tw = w - 60, ty = y + 380;
     bar(ctx, tx, ty, tw, 8, bed.growth / 100, P.leaf);
-    for (var m = 0; m < 4; m++) {
-      var mx = tx + tw * marks[m];
+    for (var m = 0; m < 5; m++) {
+      var mx = tx + tw * crops.marks[m];
       ctx.beginPath();
       ctx.arc(mx, ty + 4, 5, 0, Math.PI * 2);
       ctx.fillStyle = '#fff';
@@ -1235,13 +1373,14 @@
       ctx.strokeStyle = P.leaf;
       ctx.lineWidth = 2;
       ctx.stroke();
-      text(ctx, ['SPROUT', 'GROWING', 'FLOWERING', 'RIPE'][m], m === 0 ? tx : mx, ty + 24, 6.6, P.inkSoft, SANS, m === 0 ? 'left' : 'center', '700');
+      text(ctx, crops.order[m].toUpperCase(), m === 0 ? tx : mx, ty + 24, 6.4, P.inkSoft, SANS, m === 0 ? 'left' : 'center', '700');
     }
-    text(ctx, 'WATER ' + Math.round(bed.water) + '%', x + 30, y + 462, 10, P.water, SANS, 'left', '700');
-    text(ctx, 'SOIL ' + Math.round(bed.soil) + '%', x + 150, y + 462, 10, P.soilLight, SANS, 'left', '700');
-    text(ctx, 'NUTRIENT ' + Math.round(bed.nutrient) + '%', x + 260, y + 462, 10, P.leaf, SANS, 'left', '700');
-    text(ctx, 'FORECAST ' + crops.yieldForecast(bed, state.season, state.upgrades, state.weather[0].growth).toFixed(1) + ' kg', x + 430, y + 462, 10, P.leafDark, SANS, 'left', '700');
-    wrap(ctx, 'Each crop keeps its own clock: radish pays in four days, tomato in ten, pumpkin in fourteen. Water and soil decide how much of that you get.', x + 30, y + 486, w - 60, 11, 2, 8, P.inkSoft);
+    text(ctx, 'WATER ' + Math.round(bed.water) + '%', x + 30, y + 434, 10, P.water, SANS, 'left', '700');
+    text(ctx, 'SOIL ' + Math.round(bed.soil) + '%', x + 150, y + 434, 10, P.soilLight, SANS, 'left', '700');
+    text(ctx, 'NUTRIENT ' + Math.round(bed.nutrient) + '%', x + 260, y + 434, 10, P.leaf, SANS, 'left', '700');
+    text(ctx, 'FORECAST ' + crops.yieldForecast(bed, state.season, state.upgrades, state.weather[0].growth).toFixed(1) + ' kg', x + 420, y + 434, 10, P.leafDark, SANS, 'left', '700');
+    text(ctx, 'CARRIED water ' + (state.carry ? state.carry.water : 0) + ' L · soil ' + (state.carry ? state.carry.soil : 0) + '%', x + 30, y + 458, 8.4, P.inkSoft, SANS, 'left', '700');
+    wrap(ctx, 'Each crop keeps its own clock: radish pays in four days, tomato in ten, pumpkin in fourteen. Water and soil carry into tomorrow and into the next season.', x + 30, y + 480, w - 60, 11, 2, 8, P.inkSoft);
   }
 
   function drawToast(ctx, state) {
@@ -1267,10 +1406,10 @@
     drawMap(ctx, state);
     drawGarden(ctx, state);
     drawCalendar(ctx, state);
+    drawPlanner(ctx, state);
     drawSeeds(ctx, state);
     drawHarvest(ctx, state);
     drawWeather(ctx, state);
-    drawPest(ctx, state);
     drawTelemetry(ctx, state);
     drawToolbar(ctx, state);
     drawToast(ctx, state);

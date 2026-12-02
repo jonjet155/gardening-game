@@ -11,9 +11,9 @@
   var campaign = root.SG.campaign;
 
   var START_SEEDS = {
-    radish: 4, chive: 3, lettuce: 3, pea: 3, carrot: 2,
-    basil: 2, bean: 2, courgette: 1, tomato: 2,
-    beetroot: 2, leek: 1, squash: 1, pumpkin: 2,
+    radish: 4, chive: 3, spinach: 3, lettuce: 3, pea: 3, carrot: 2, onion: 2,
+    basil: 2, bean: 2, cucumber: 1, courgette: 1, chilli: 1, fennel: 1, tomato: 2,
+    beetroot: 2, broccoli: 1, leek: 1, squash: 1, parsnip: 1, pumpkin: 2,
     salad: 2, kale: 2, garlic: 2, sprouting: 1
   };
 
@@ -55,9 +55,12 @@
       zones: {},
       bedRects: [],
       lastHarvest: null,
+      carry: { water: 0, soil: 0 },
+      fairs: { entries: [], ribbons: 0 },
       freeze: false
     };
     state.weather = weather.forecastFor(0, 1, rand);
+    state.carry = beds.carried(state);
     return state;
   }
 
@@ -132,9 +135,11 @@
         if (state.screen !== 'game') { state.screen = 'game'; return; }
         state.pour = null;
         var notes = beds.tickMorning(state);
+        var carried = beds.carried(state);
+        state.carry = carried;
         var closedWatered = state.beds.every(function (b) { return b.water >= 55; });
         if (closedWatered) state.jobStats.waterDays += 1;
-        say(notes.length ? notes[0] : 'Night falls. The beds drink and grow.');
+        say(notes.length ? notes[0] : 'Night falls. Beds carry ' + carried.water + ' L of water and ' + carried.soil + '% soil into tomorrow.');
         campaign.checkComplete(state);
         if (state.result) return;
 
@@ -146,7 +151,7 @@
           state.weather = weather.forecastFor(state.season, state.day, state.rand);
           var first = campaign.stockedCrops(state)[0];
           state.selectedSeed = first.id;
-          say('A new season on the hill: ' + C.seasons[state.season].name + '.');
+          say('A new season on the hill: ' + C.seasons[state.season].name + ' — the beds carry their water and soil over.');
         } else {
           var prev = state.weather;
           state.weather = [prev[1], prev[2], weather.nextDay(state.season, state.day + 2, state.rand)];

@@ -37,6 +37,24 @@
     return state.jobs.length - 1;
   }
 
+  // The year is one running count of 112 days; fairs are pinned to it.
+  function absoluteDay(state) { return state.season * C.daysPerSeason + state.day; }
+
+  function fairsOfSeason(season) {
+    return C.fairs.filter(function (f) { return f.season === season; });
+  }
+
+  function fairAbsDay(fair) { return fair.season * C.daysPerSeason + fair.day; }
+
+  function nextFair(state) {
+    var now = absoluteDay(state);
+    var list = C.fairs.slice().sort(function (a, b) { return fairAbsDay(a) - fairAbsDay(b); });
+    for (var i = 0; i < list.length; i++) {
+      if (fairAbsDay(list[i]) >= now) return list[i];
+    }
+    return list[list.length - 1];
+  }
+
   function jobAt(state, i) { return C.jobs[i]; }
 
   function isUnlocked(state, i) {
@@ -205,6 +223,10 @@
     freshStats: freshStats,
     freshJobs: freshJobs,
     currentIndex: currentIndex,
+    absoluteDay: absoluteDay,
+    fairsOfSeason: fairsOfSeason,
+    fairAbsDay: fairAbsDay,
+    nextFair: nextFair,
     jobAt: jobAt,
     isUnlocked: isUnlocked,
     progressOf: progressOf,
