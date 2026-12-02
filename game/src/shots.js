@@ -81,7 +81,7 @@
     setBed(state, 0, 'tomato', 68, { water: 44, soil: 63, nutrient: 49 });
     setBed(state, 1, 'basil', 31, { water: 36, soil: 70, nutrient: 42 });
     setBed(state, 2, 'tomato', 86, { water: 52, soil: 61, nutrient: 51, pest: true });
-    setBed(state, 3, 'bean', 55, { water: 47, soil: 68, nutrient: 40 });
+    setBed(state, 3, 'bean', 100, { water: 47, soil: 68, nutrient: 40, total: 2.4 });
     state.tool = 'can';
     state.selectedSeed = 'tomato';
     state.pour = { bed: 1, at: 0 };

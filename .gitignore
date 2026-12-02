@@ -2,3 +2,6 @@ briefs/
 out/
 node_modules/
 *.log
+# local dev helpers only — not part of the entry
+serve.ts
+tools/

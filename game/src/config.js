@@ -55,7 +55,7 @@
   ];
 
   var jobs = [
-    { id: 'first-radishes', season: 0, name: 'First Radishes', goal: { kind: 'crop', crop: 'radish', amount: 4 }, unit: 'kg radish', reward: 22, blurb: 'The plot is cold. Four kilos of radish will prove it still works.' },
+    { id: 'first-radishes', season: 0, name: 'First Radishes', goal: { kind: 'crop', crop: 'radish', amount: 2.25 }, unit: 'kg radish', reward: 22, blurb: 'The plot is cold. Just over two kilos of radish proves it still works.' },
     { id: 'rain-ready', season: 0, name: 'Rain-Ready Beds', goal: { kind: 'waterDays', amount: 4 }, unit: 'watered days', reward: 30, blurb: 'Keep every bed above 55% water when four days close.' },
     { id: 'herb-spiral', season: 0, name: 'Herb Spiral', goal: { kind: 'crop', crop: 'chive', amount: 3 }, unit: 'kg chives', reward: 34, blurb: 'The spiral wall is warm. Chives will take it.' },
     { id: 'seed-library', season: 0, name: 'Seed Library', goal: { kind: 'plant', amount: 6 }, unit: 'plantings', reward: 40, blurb: 'Fill the library boxes by planting six crops.' },

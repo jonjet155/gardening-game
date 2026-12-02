@@ -38,9 +38,10 @@
     var cropDef = crop(bed.crop);
     if (!cropDef) return 0;
     var fit = seasonFit(cropDef, season);
-    var water = 0.35 + 0.65 * (bed.water / 100);
-    var soil = 0.5 + 0.5 * (bed.soil / 100);
-    var food = 0.55 + 0.45 * (bed.nutrient / 100);
+    // Well-tended beds hold close to a crop's published days; neglect slows it.
+    var water = 0.55 + 0.45 * (bed.water / 100);
+    var soil = 0.65 + 0.35 * (bed.soil / 100);
+    var food = 0.7 + 0.3 * (bed.nutrient / 100);
     var cold = 1;
     if (season === 3 && upgrades.greenhouse && !isInSeason(cropDef, 3)) cold = 1.35;
     return (100 / cropDef.days) * fit * water * soil * food * cold;
@@ -212,7 +213,9 @@
       return;
     }
 
-    var tall = s * (stage === 1 ? 0.34 : 0.46);
+    // Four clearly different silhouettes: a low bush, a tall leafy plant, then
+    // the same plant in flower and finally in fruit.
+    var tall = s * (stage === 1 ? 0.3 : stage === 2 ? 0.46 : 0.53);
     stem(ctx, x, baseY, baseY - tall, 3.2, greenDark);
     var leafCount = stage === 1 ? 4 : 6;
     for (var i = 0; i < leafCount; i++) {
@@ -230,12 +233,13 @@
 
     if (stage === 2) {
       var flowerColor = def.art === 'tomato' ? '#f0c85a' : def.art === 'pumpkin' ? '#e9c34a' : '#f5e3a0';
-      for (var f = 0; f < 3; f++) {
-        blossom(ctx, x + (f - 1) * s * 0.18, baseY - tall * (0.75 + f * 0.08), s * 0.045, flowerColor, '#d19b34');
+      for (var f = 0; f < 4; f++) {
+        var fa = -0.9 + f * 0.6;
+        blossom(ctx, x + Math.sin(fa) * s * 0.17, baseY - tall * (0.72 + f * 0.07), s * 0.072, flowerColor, '#d19b34');
       }
-      leaf(ctx, x, baseY - tall - s * 0.02, s * 0.09, s * 0.06, 0, green);
+      leaf(ctx, x, baseY - tall - s * 0.02, s * 0.11, s * 0.07, 0, green);
     } else if (stage === 3) {
-      ripeFruit(ctx, def, x, baseY - tall * 0.62, s, true);
+      ripeFruit(ctx, def, x, baseY - tall * 0.6, s * 1.08, true);
       if (def.art === 'lettuce' || def.art === 'salad') {
         for (var r = 0; r < 6; r++) {
           var ra = (r / 6) * Math.PI * 2;
@@ -245,7 +249,7 @@
     }
   }
 
-  function drawSeedPacket(ctx, def, x, y, w, h, selected) {
+  function drawSeedPacket(ctx, def, x, y, w, h, selected, showName) {
     ctx.save();
     ctx.translate(x, y);
     ctx.fillStyle = selected ? C.palette.mustard : '#fdf6e6';
@@ -260,10 +264,12 @@
     if (ctx.roundRect) ctx.roundRect(6, 6, w - 12, h * 0.52, 4); else ctx.rect(6, 6, w - 12, h * 0.52);
     ctx.fill();
     drawCrop(ctx, def.id, w / 2, h * 0.58, Math.min(w, h) * 0.72, 0.45, { sway: 0 });
-    ctx.fillStyle = C.palette.ink;
-    ctx.font = '700 9px Verdana, Tahoma, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(def.name, w / 2, h - 6);
+    if (showName !== false) {
+      ctx.fillStyle = C.palette.ink;
+      ctx.font = '700 9px Verdana, Tahoma, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(def.name, w / 2, h - 6);
+    }
     ctx.restore();
   }
 
